@@ -505,7 +505,6 @@ export function App() {
     );
   };
 
-  const hasAnyData = cfProfiles.length > 0 || Boolean(githubProfile) || projects.length > 0;
   const selectedEnvCount = envVars.filter((v) => v.selected && v.key.trim()).length;
   const totalResourcesCount = kvBindings.length + d1Bindings.length + r2Bindings.length;
 
@@ -584,6 +583,7 @@ export function App() {
         {showProjectsView ? (
           <ProjectsView
             projects={projects}
+            cfProfiles={cfProfiles}
             onRedeploy={(r) => void handleRedeployFromRecord(r)}
             onSyncState={syncLocalState}
             onBackWizard={() => setShowProjectsView(false)}
@@ -656,7 +656,6 @@ export function App() {
                 cfProfiles={cfProfiles}
                 selectedCfProfileId={selectedCfProfileId}
                 githubProfile={githubProfile}
-                hasAnyData={hasAnyData}
                 onSelectCfProfile={(id) => setSelectedCfProfileId(id)}
                 onSyncState={syncLocalState}
                 onContinueNext={() => setStep(2)}
@@ -909,9 +908,25 @@ export function App() {
                         {framework}
                       </span>
                     </div>
-                    <div className="text-xs text-slate-400">
-                      目标账号：<strong className="text-slate-200">{currentCfProfile?.alias}</strong>{' '}
-                      · 预计入口：<span className="font-mono text-cyan-300">{previewTargetUrl}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                      <span>目标账号：</span>
+                      {cfProfiles.length > 1 ? (
+                        <select
+                          value={selectedCfProfileId}
+                          onChange={(e) => setSelectedCfProfileId(e.target.value)}
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-0.5 text-xs font-semibold text-slate-100 focus:border-cyan-500 focus:outline-none"
+                        >
+                          {cfProfiles.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.alias}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <strong className="text-slate-200">{currentCfProfile?.alias}</strong>
+                      )}
+                      <span>· 预计入口：</span>
+                      <span className="font-mono text-cyan-300">{previewTargetUrl}</span>
                     </div>
                   </div>
                   <button

@@ -80,6 +80,16 @@ export function checkPublicUrlReadyApi(url: string): Promise<{
   return postJson('/api/check-url', { url });
 }
 
+/** 从 Cloudflare 删除线上 Pages 项目或 Worker 服务 */
+export function deleteCloudflareProjectApi(payload: {
+  cfToken: string;
+  cfAccountId: string;
+  projectName: string;
+  target: 'pages' | 'workers';
+}): Promise<{ deletedRemote: boolean; message: string }> {
+  return postJson('/api/projects/delete', payload);
+}
+
 /** 校验 GitHub Token */
 export function verifyGithubTokenApi(token: string): Promise<{
   user: { username: string; name?: string; avatarUrl?: string };

@@ -725,3 +725,32 @@ export async function bindPagesCustomDomain(params: {
 
   return { status, domainUrl: `https://${domain}` };
 }
+
+/** 删除 Cloudflare 线上的 Pages 项目或 Worker 服务（保留 KV/D1/R2 数据防止误删） */
+export async function deleteCloudflareProject(params: {
+  token: string;
+  accountId: string;
+  projectName: string;
+  target: 'pages' | 'workers';
+}): Promise<{ deletedRemote: boolean; message: string }> {
+  const path =
+    params.target === 'pages'
+      ? `/accounts/${encodeURIComponent(params.accountId)}/pages/projects/${encodeURIComponent(params.projectName)}`
+      : `/accounts/${encodeURIComponent(params.accountId)}/workers/scripts/${encodeURIComponent(params.projectName)}?force=true`;
+
+  try {
+    await cfRequest<unknown>(params.token, path, { method: 'DELETE' });
+    return {
+      deletedRemote: true,
+      message: `已彻底删除 Cloudflare 线上 ${params.target === 'pages' ? 'Pages 项目' : 'Worker 服务'}「${params.projectName}」`,
+    };
+  } catch (err) {
+    if (err instanceof CloudflareApiError && err.status === 404) {
+      return {
+        deletedRemote: false,
+        message: `Cloudflare 线上未找到「${params.projectName}」（可能已被手动删除），已同步清理本地记录`,
+      };
+    }
+    throw err;
+  }
+}

@@ -5,7 +5,7 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { CloudDeployRequest } from '../shared/types.ts';
-import { verifyCloudflareToken } from './cloudflare.ts';
+import { verifyCloudflareToken, deleteCloudflareProject } from './cloudflare.ts';
 import { executeCloudDeployStream } from './deployer.ts';
 import { detectGithubProjectFromFiles } from './detector.ts';
 import {
@@ -18,6 +18,7 @@ import {
 import {
   assertSafeBranchName,
   assertSafePublicHttpsUrl,
+  assertValidProjectName,
   createRateLimitMiddleware,
   createSecurityMiddleware,
 } from './security.ts';
@@ -156,6 +157,28 @@ apiApp.post('/api/check-url', async (c) => {
   } finally {
     clearTimeout(timer);
   }
+});
+
+/** 彻底删除 Cloudflare 线上 Pages / Workers 项目 */
+apiApp.post('/api/projects/delete', async (c) => {
+  const body = (await c.req.json()) as {
+    cfToken?: string;
+    cfAccountId?: string;
+    projectName?: string;
+    target?: 'pages' | 'workers';
+  };
+  if (!body.cfToken?.trim() || !body.cfAccountId?.trim() || !body.projectName?.trim()) {
+    return c.json({ ok: false, error: '缺少账号凭证或项目名称' }, 400);
+  }
+  const safeName = assertValidProjectName(body.projectName);
+  const target = body.target === 'workers' ? 'workers' : 'pages';
+  const res = await deleteCloudflareProject({
+    token: body.cfToken,
+    accountId: body.cfAccountId.trim(),
+    projectName: safeName,
+    target,
+  });
+  return c.json({ ok: true, ...res });
 });
 
 /** 无状态单次流式部署（直接返回 SSE 事件流，不依赖跨请求内存状态） */

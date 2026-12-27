@@ -6,6 +6,36 @@
     background-color: #06080f;
     color: #f1f5f9;
   }
+
+  button,
+  a[href],
+  select,
+  [role="button"] {
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity, filter;
+    transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  button:not(:disabled),
+  a[href],
+  select,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  button:not(:disabled):hover,
+  a[href]:hover {
+    filter: brightness(1.08);
+  }
+
+  button:not(:disabled):active,
+  a[href]:active {
+    transform: translateY(1px) scale(0.985);
+  }
 }
 
 /* 极光环境光晕与工程网格融合背景 */
