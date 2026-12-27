@@ -617,6 +617,22 @@ export async function deployPagesWithGithubIntegration(params: {
   };
 }
 
+/** 根据域名最长后缀匹配所属的 Cloudflare Zone ID */
+async function findZoneForDomain(
+  token: string,
+  domain: string,
+  cachedZones?: Array<{ id: string; name: string }>
+): Promise<string | undefined> {
+  const zones =
+    cachedZones ??
+    (await cfRequest<Array<{ id: string; name: string }>>(token, '/zones?per_page=50'));
+  const normalized = domain.trim().toLowerCase();
+  const matched = (zones || [])
+    .filter((z) => normalized === z.name || normalized.endsWith(`.${z.name}`))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+  return matched?.id;
+}
+
 /** 为 Pages 项目绑定自定义域名、写入 DNS CNAME 并轮询等待 SSL 激活 */
 export async function bindPagesCustomDomain(params: {
   token: string;
@@ -632,14 +648,7 @@ export async function bindPagesCustomDomain(params: {
 
   let zoneId = params.zoneId;
   if (!zoneId) {
-    const zones = await cfRequest<Array<{ id: string; name: string }>>(
-      params.token,
-      '/zones?per_page=50'
-    );
-    const matched = (zones || [])
-      .filter((z) => domain === z.name || domain.endsWith(`.${z.name}`))
-      .sort((a, b) => b.name.length - a.name.length)[0];
-    zoneId = matched?.id;
+    zoneId = await findZoneForDomain(params.token, domain);
   }
 
   if (zoneId) {
@@ -726,6 +735,86 @@ export async function bindPagesCustomDomain(params: {
   return { status, domainUrl: `https://${domain}` };
 }
 
+/** 删除 Pages 项目前先清理所有关联的自定义域名及指向该项目的 CNAME 记录 */
+async function cleanupPagesDomainsAndDns(params: {
+  token: string;
+  accountId: string;
+  projectName: string;
+}): Promise<{ unboundDomains: string[]; deletedDnsCount: number }> {
+  const domainsPath = `/accounts/${encodeURIComponent(params.accountId)}/pages/projects/${encodeURIComponent(params.projectName)}/domains`;
+  const domainList = await cfRequest<Array<{ id?: string; name?: string }>>(
+    params.token,
+    domainsPath
+  );
+  const domainNames = (domainList || [])
+    .map((d) => d.name?.trim().toLowerCase())
+    .filter((name): name is string => Boolean(name));
+
+  if (domainNames.length === 0) {
+    return { unboundDomains: [], deletedDnsCount: 0 };
+  }
+
+  let cachedZones: Array<{ id: string; name: string }> = [];
+  try {
+    cachedZones =
+      (await cfRequest<Array<{ id: string; name: string }>>(params.token, '/zones?per_page=50')) ||
+      [];
+  } catch {
+    // 若当前 Token 未授予 Zone 列表读取权限，则仅解绑 Pages 自定义域名，不阻断项目删除
+    cachedZones = [];
+  }
+
+  const normalizedProject = params.projectName.trim().toLowerCase();
+  const unboundDomains: string[] = [];
+  let deletedDnsCount = 0;
+
+  for (const domainName of domainNames) {
+    try {
+      await cfRequest<unknown>(
+        params.token,
+        `${domainsPath}/${encodeURIComponent(domainName)}`,
+        { method: 'DELETE' }
+      );
+      unboundDomains.push(domainName);
+    } catch (err) {
+      if (!(err instanceof CloudflareApiError && err.status === 404)) {
+        throw err;
+      }
+    }
+
+    // 同步清理托管域下指向当前 Pages 项目的 CNAME 记录（非托管或无权限时静默跳过）
+    if (cachedZones.length > 0) {
+      try {
+        const zoneId = await findZoneForDomain(params.token, domainName, cachedZones);
+        if (zoneId) {
+          const records = await cfRequest<Array<{ id: string; type: string; content?: string }>>(
+            params.token,
+            `/zones/${encodeURIComponent(zoneId)}/dns_records?name=${encodeURIComponent(domainName)}&type=CNAME`
+          );
+          for (const rec of records || []) {
+            const target = (rec.content || '').trim().toLowerCase();
+            const isTargetPages =
+              target === `${normalizedProject}.pages.dev` ||
+              (target.startsWith(`${normalizedProject}-`) && target.endsWith('.pages.dev'));
+            if (isTargetPages) {
+              await cfRequest<unknown>(
+                params.token,
+                `/zones/${encodeURIComponent(zoneId)}/dns_records/${encodeURIComponent(rec.id)}`,
+                { method: 'DELETE' }
+              );
+              deletedDnsCount += 1;
+            }
+          }
+        }
+      } catch {
+        // 清理 DNS 记录失败不阻断项目删除
+      }
+    }
+  }
+
+  return { unboundDomains, deletedDnsCount };
+}
+
 /** 删除 Cloudflare 线上的 Pages 项目或 Worker 服务（保留 KV/D1/R2 数据防止误删） */
 export async function deleteCloudflareProject(params: {
   token: string;
@@ -739,10 +828,47 @@ export async function deleteCloudflareProject(params: {
       : `/accounts/${encodeURIComponent(params.accountId)}/workers/scripts/${encodeURIComponent(params.projectName)}?force=true`;
 
   try {
-    await cfRequest<unknown>(params.token, path, { method: 'DELETE' });
+    let unboundDomains: string[] = [];
+    let deletedDnsCount = 0;
+
+    if (params.target === 'pages') {
+      const cleanupRes = await cleanupPagesDomainsAndDns({
+        token: params.token,
+        accountId: params.accountId,
+        projectName: params.projectName,
+      });
+      unboundDomains = cleanupRes.unboundDomains;
+      deletedDnsCount = cleanupRes.deletedDnsCount;
+    }
+
+    try {
+      await cfRequest<unknown>(params.token, path, { method: 'DELETE' });
+    } catch (err) {
+      // 若刚刚解绑域名后 Cloudflare 控制面存在短暂同步延迟，等待 600ms 重试一次
+      if (
+        params.target === 'pages' &&
+        err instanceof CloudflareApiError &&
+        err.message.toLowerCase().includes('custom domains')
+      ) {
+        await new Promise((r) => setTimeout(r, 600));
+        await cfRequest<unknown>(params.token, path, { method: 'DELETE' });
+      } else {
+        throw err;
+      }
+    }
+
+    const cleanupNotes: string[] = [];
+    if (unboundDomains.length > 0) {
+      cleanupNotes.push(`解绑域名 ${unboundDomains.join('、')}`);
+    }
+    if (deletedDnsCount > 0) {
+      cleanupNotes.push(`清理 ${deletedDnsCount} 条 CNAME 记录`);
+    }
+    const suffix = cleanupNotes.length > 0 ? `（已自动${cleanupNotes.join('并')}）` : '';
+
     return {
       deletedRemote: true,
-      message: `已彻底删除 Cloudflare 线上 ${params.target === 'pages' ? 'Pages 项目' : 'Worker 服务'}「${params.projectName}」`,
+      message: `已彻底删除 Cloudflare 线上 ${params.target === 'pages' ? 'Pages 项目' : 'Worker 服务'}「${params.projectName}」${suffix}`,
     };
   } catch (err) {
     if (err instanceof CloudflareApiError && err.status === 404) {
