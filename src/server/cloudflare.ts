@@ -1,0 +1,652 @@
+/**
+ * Cloudflare REST API v4 纯 Web 标准编排层（100% 兼容 Cloudflare Workers）
+ * 负责 Token 校验、Zone 查询、KV/D1/R2 创建与复用、内存 Pages Direct Upload、Git 集成与域名 SSL 绑定。
+ */
+import { blake3 } from '@noble/hashes/blake3.js';
+import type { CfAccountInfo, CfZoneInfo } from '../shared/types.ts';
+import { assertValidCfTokenFormat, encodeBase64Bytes } from './security.ts';
+
+const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
+
+export class CloudflareApiError extends Error {
+  status: number;
+  code?: number;
+  constructor(message: string, status = 400, code?: number) {
+    super(message);
+    this.name = 'CloudflareApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+interface CfEnvelope<T> {
+  success: boolean;
+  errors?: Array<{ code?: number; message: string }>;
+  result: T;
+}
+
+/** 通用 Cloudflare API 请求封装 */
+async function cfRequest<T>(
+  token: string,
+  apiPath: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const cleanToken = assertValidCfTokenFormat(token);
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', `Bearer ${cleanToken}`);
+  if (init.body && typeof init.body === 'string' && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const resp = await fetch(`${CF_API_BASE}${apiPath}`, { ...init, headers });
+  const raw = await resp.text();
+  let parsed: CfEnvelope<T> | null = null;
+  try {
+    parsed = JSON.parse(raw) as CfEnvelope<T>;
+  } catch {
+    throw new CloudflareApiError(`Cloudflare 返回非 JSON 响应 (HTTP ${resp.status})`, resp.status);
+  }
+
+  if (!resp.ok || !parsed.success) {
+    const first = parsed.errors?.[0];
+    const msg = first?.message || `Cloudflare API 请求失败 (HTTP ${resp.status})`;
+    throw new CloudflareApiError(msg, resp.status, first?.code);
+  }
+  return parsed.result;
+}
+
+/** 校验 Cloudflare API Token 并拉取账户及托管域名列表 */
+export async function verifyCloudflareToken(token: string): Promise<{
+  accounts: CfAccountInfo[];
+  zones: CfZoneInfo[];
+}> {
+  const clean = assertValidCfTokenFormat(token);
+  await cfRequest<{ status: string }>(clean, '/user/tokens/verify');
+
+  const accounts = await cfRequest<Array<{ id: string; name: string }>>(
+    clean,
+    '/accounts?per_page=50'
+  );
+  if (!accounts || accounts.length === 0) {
+    throw new CloudflareApiError('未获取到可用 Cloudflare 账户，请检查 Token 权限');
+  }
+
+  let zones: CfZoneInfo[] = [];
+  try {
+    const rawZones = await cfRequest<Array<{ id: string; name: string; status: string }>>(
+      clean,
+      '/zones?per_page=50'
+    );
+    zones = (rawZones || []).map((z) => ({
+      id: z.id,
+      name: z.name,
+      status: z.status,
+    }));
+  } catch {
+    zones = [];
+  }
+
+  return {
+    accounts: accounts.map((a) => ({ id: a.id, name: a.name })),
+    zones,
+  };
+}
+
+/** 创建或复用 KV 命名空间 */
+export async function ensureKvNamespace(
+  token: string,
+  accountId: string,
+  title: string
+): Promise<{ id: string; title: string; reused: boolean }> {
+  const existing = await cfRequest<Array<{ id: string; title: string }>>(
+    token,
+    `/accounts/${encodeURIComponent(accountId)}/storage/kv/namespaces?per_page=100`
+  );
+  const found = (existing || []).find((k) => k.title === title);
+  if (found) {
+    return { id: found.id, title: found.title, reused: true };
+  }
+
+  const created = await cfRequest<{ id: string; title: string }>(
+    token,
+    `/accounts/${encodeURIComponent(accountId)}/storage/kv/namespaces`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    }
+  );
+  return { id: created.id, title: created.title, reused: false };
+}
+
+/** 创建或复用 D1 数据库 */
+export async function ensureD1Database(
+  token: string,
+  accountId: string,
+  name: string
+): Promise<{ id: string; name: string; reused: boolean }> {
+  const existing = await cfRequest<Array<{ uuid: string; name: string }>>(
+    token,
+    `/accounts/${encodeURIComponent(accountId)}/d1/database?per_page=100`
+  );
+  const found = (existing || []).find((d) => d.name === name);
+  if (found) {
+    return { id: found.uuid, name: found.name, reused: true };
+  }
+
+  const created = await cfRequest<{ uuid: string; name: string }>(
+    token,
+    `/accounts/${encodeURIComponent(accountId)}/d1/database`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }
+  );
+  return { id: created.uuid, name: created.name, reused: false };
+}
+
+/** 创建或复用 R2 存储桶 */
+export async function ensureR2Bucket(
+  token: string,
+  accountId: string,
+  bucketName: string
+): Promise<{ name: string; reused: boolean }> {
+  const listResp = await cfRequest<{ buckets?: Array<{ name: string }> }>(
+    token,
+    `/accounts/${encodeURIComponent(accountId)}/r2/buckets`
+  );
+  const found = (listResp?.buckets || []).find((b) => b.name === bucketName);
+  if (found) {
+    return { name: found.name, reused: true };
+  }
+
+  await cfRequest<unknown>(token, `/accounts/${encodeURIComponent(accountId)}/r2/buckets`, {
+    method: 'POST',
+    body: JSON.stringify({ name: bucketName }),
+  });
+  return { name: bucketName, reused: false };
+}
+
+/** 根据文件名推断 HTTP Content-Type */
+function guessContentType(filePath: string): string {
+  const idx = filePath.lastIndexOf('.');
+  const ext = idx >= 0 ? filePath.slice(idx).toLowerCase() : '';
+  const map: Record<string, string> = {
+    '.html': 'text/html; charset=utf-8',
+    '.htm': 'text/html; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.ico': 'image/x-icon',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.ttf': 'font/ttf',
+    '.txt': 'text/plain; charset=utf-8',
+    '.xml': 'application/xml; charset=utf-8',
+    '.wasm': 'application/wasm',
+    '.map': 'application/json',
+  };
+  return map[ext] || 'application/octet-stream';
+}
+
+/** 按 Cloudflare 官方规范计算 Pages Direct Upload 文件哈希 */
+function computePagesBinaryHash(bytes: Uint8Array, fileName: string): {
+  base64Value: string;
+  hashHex: string;
+} {
+  const base64Value = encodeBase64Bytes(bytes);
+  const dotIdx = fileName.lastIndexOf('.');
+  const extWithoutDot = dotIdx >= 0 ? fileName.slice(dotIdx + 1).toLowerCase() : '';
+  const inputBytes = new TextEncoder().encode(base64Value + extWithoutDot);
+  const digest = blake3(inputBytes, { dkLen: 32 });
+  const hashHex = Array.from(digest, (b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 32);
+  return { base64Value, hashHex };
+}
+
+interface CollectedPagesAsset {
+  urlPath: string;
+  base64Value: string;
+  hashHex: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+/** 构造 Pages 项目的 deployment_configs 结构 */
+function buildPagesDeploymentConfig(params: {
+  compatibilityDate: string;
+  nodejsCompat: boolean;
+  envVars: Array<{ key: string; value: string; isSecret: boolean }>;
+  kvMap: Record<string, string>;
+  d1Map: Record<string, string>;
+  r2Map: Record<string, string>;
+}) {
+  const envVarsObj: Record<string, { type: 'plain_text' | 'secret_text'; value: string }> = {};
+  for (const item of params.envVars) {
+    if (!item.key.trim()) continue;
+    envVarsObj[item.key.trim()] = {
+      type: item.isSecret ? 'secret_text' : 'plain_text',
+      value: item.value,
+    };
+  }
+
+  const kvNamespaces: Record<string, { namespace_id: string }> = {};
+  for (const [binding, id] of Object.entries(params.kvMap)) {
+    kvNamespaces[binding] = { namespace_id: id };
+  }
+
+  const d1Databases: Record<string, { id: string }> = {};
+  for (const [binding, id] of Object.entries(params.d1Map)) {
+    d1Databases[binding] = { id };
+  }
+
+  const r2Buckets: Record<string, { name: string }> = {};
+  for (const [binding, name] of Object.entries(params.r2Map)) {
+    r2Buckets[binding] = { name };
+  }
+
+  return {
+    compatibility_date: params.compatibilityDate || '2025-11-04',
+    ...(params.nodejsCompat ? { compatibility_flags: ['nodejs_compat'] } : {}),
+    ...(Object.keys(envVarsObj).length > 0 ? { env_vars: envVarsObj } : {}),
+    ...(Object.keys(kvNamespaces).length > 0 ? { kv_namespaces: kvNamespaces } : {}),
+    ...(Object.keys(d1Databases).length > 0 ? { d1_databases: d1Databases } : {}),
+    ...(Object.keys(r2Buckets).length > 0 ? { r2_buckets: r2Buckets } : {}),
+  };
+}
+
+/** 创建或更新 Pages 项目配置 */
+async function ensurePagesProject(params: {
+  token: string;
+  accountId: string;
+  projectName: string;
+  deploymentConfig: ReturnType<typeof buildPagesDeploymentConfig>;
+  githubSource?: { owner: string; repo: string; branch: string; buildCommand: string; outputDir: string };
+}): Promise<{ subdomain: string; created: boolean }> {
+  let exists = false;
+  let subdomain = `${params.projectName}.pages.dev`;
+
+  try {
+    const existing = await cfRequest<{ name: string; subdomain?: string }>(
+      params.token,
+      `/accounts/${encodeURIComponent(params.accountId)}/pages/projects/${encodeURIComponent(params.projectName)}`
+    );
+    exists = Boolean(existing?.name);
+    if (existing?.subdomain) subdomain = existing.subdomain;
+  } catch (err) {
+    if (!(err instanceof CloudflareApiError && err.status === 404)) {
+      throw err;
+    }
+  }
+
+  const bodyPayload: Record<string, unknown> = {
+    deployment_configs: {
+      production: params.deploymentConfig,
+      preview: params.deploymentConfig,
+    },
+  };
+
+  if (params.githubSource) {
+    bodyPayload.source = {
+      type: 'github',
+      config: {
+        owner: params.githubSource.owner,
+        repo_name: params.githubSource.repo,
+        production_branch: params.githubSource.branch,
+        deployments_enabled: true,
+        production_deployments_enabled: true,
+      },
+    };
+    bodyPayload.build_config = {
+      build_command: params.githubSource.buildCommand,
+      destination_dir: params.githubSource.outputDir === '.' ? '' : params.githubSource.outputDir,
+      root_dir: '',
+    };
+  }
+
+  if (!exists) {
+    const created = await cfRequest<{ name: string; subdomain?: string }>(
+      params.token,
+      `/accounts/${encodeURIComponent(params.accountId)}/pages/projects`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          name: params.projectName,
+          production_branch: params.githubSource?.branch || 'main',
+          ...bodyPayload,
+        }),
+      }
+    );
+    if (created?.subdomain) subdomain = created.subdomain;
+    return { subdomain, created: true };
+  }
+
+  await cfRequest<unknown>(
+    params.token,
+    `/accounts/${encodeURIComponent(params.accountId)}/pages/projects/${encodeURIComponent(params.projectName)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(bodyPayload),
+    }
+  );
+  return { subdomain, created: false };
+}
+
+/** 内存直传静态文件列表至 Cloudflare Pages */
+export async function deployPagesMemoryFilesDirect(params: {
+  token: string;
+  accountId: string;
+  projectName: string;
+  files: Array<{ relPath: string; bytes: Uint8Array }>;
+  compatibilityDate: string;
+  nodejsCompat: boolean;
+  enableStaticRoutes: boolean;
+  envVars: Array<{ key: string; value: string; isSecret: boolean }>;
+  kvMap: Record<string, string>;
+  d1Map: Record<string, string>;
+  r2Map: Record<string, string>;
+  onLog: (msg: string) => void;
+}): Promise<{ pagesDevDomain: string; deploymentUrl: string; fileCount: number }> {
+  const deploymentConfig = buildPagesDeploymentConfig({
+    compatibilityDate: params.compatibilityDate,
+    nodejsCompat: params.nodejsCompat,
+    envVars: params.envVars,
+    kvMap: params.kvMap,
+    d1Map: params.d1Map,
+    r2Map: params.r2Map,
+  });
+
+  const { subdomain, created } = await ensurePagesProject({
+    token: params.token,
+    accountId: params.accountId,
+    projectName: params.projectName,
+    deploymentConfig,
+  });
+  params.onLog(
+    created
+      ? `已新建 Pages 项目「${params.projectName}」并写入绑定与环境变量`
+      : `已同步更新 Pages 项目「${params.projectName}」配置`
+  );
+
+  const assets: CollectedPagesAsset[] = [];
+  let workerJsBytes: Uint8Array | null = null;
+
+  for (const file of params.files) {
+    const rel = file.relPath.replace(/^\/+/, '');
+    if (rel === '_worker.js') {
+      workerJsBytes = file.bytes;
+      continue;
+    }
+    const { base64Value, hashHex } = computePagesBinaryHash(file.bytes, rel);
+    assets.push({
+      urlPath: `/${rel}`,
+      base64Value,
+      hashHex,
+      contentType: guessContentType(rel),
+      sizeBytes: file.bytes.byteLength,
+    });
+  }
+
+  if (params.enableStaticRoutes && !assets.some((a) => a.urlPath === '/_routes.json')) {
+    const routesBytes = new TextEncoder().encode(
+      JSON.stringify({ version: 1, include: ['/api/*'], exclude: [] }, null, 2)
+    );
+    const { base64Value, hashHex } = computePagesBinaryHash(routesBytes, '_routes.json');
+    assets.push({
+      urlPath: '/_routes.json',
+      base64Value,
+      hashHex,
+      contentType: 'application/json; charset=utf-8',
+      sizeBytes: routesBytes.byteLength,
+    });
+  }
+
+  const uploadTokenResp = await cfRequest<{ jwt: string }>(
+    params.token,
+    `/accounts/${encodeURIComponent(params.accountId)}/pages/projects/${encodeURIComponent(params.projectName)}/upload-token`
+  );
+  const uploadJwt = uploadTokenResp.jwt;
+
+  const manifest: Record<string, string> = {};
+  const uniqueMap = new Map<string, CollectedPagesAsset>();
+  for (const item of assets) {
+    manifest[item.urlPath] = item.hashHex;
+    if (!uniqueMap.has(item.hashHex)) {
+      uniqueMap.set(item.hashHex, item);
+    }
+  }
+
+  const uniqueAssets = Array.from(uniqueMap.values());
+  const batches: CollectedPagesAsset[][] = [];
+  let batch: CollectedPagesAsset[] = [];
+  let batchBytes = 0;
+
+  for (const item of uniqueAssets) {
+    if (batch.length >= 40 || (batch.length > 0 && batchBytes + item.sizeBytes > 6 * 1024 * 1024)) {
+      batches.push(batch);
+      batch = [];
+      batchBytes = 0;
+    }
+    batch.push(item);
+    batchBytes += item.sizeBytes;
+  }
+  if (batch.length > 0) batches.push(batch);
+
+  for (let i = 0; i < batches.length; i++) {
+    await cfRequest<unknown>(uploadJwt, '/pages/assets/upload', {
+      method: 'POST',
+      body: JSON.stringify(
+        batches[i].map((b) => ({
+          key: b.hashHex,
+          value: b.base64Value,
+          metadata: { contentType: b.contentType },
+          base64: true,
+        }))
+      ),
+    });
+    params.onLog(`云端资产直传进度：${i + 1}/${batches.length} 批完成`);
+  }
+
+  if (uniqueAssets.length > 0) {
+    await cfRequest<unknown>(uploadJwt, '/pages/assets/upsert-hashes', {
+      method: 'POST',
+      body: JSON.stringify({ hashes: uniqueAssets.map((a) => a.hashHex) }),
+    });
+  }
+
+  const formData = new FormData();
+  formData.set('manifest', JSON.stringify(manifest));
+  if (workerJsBytes) {
+    formData.set(
+      '_worker.js',
+      new Blob([new Uint8Array(workerJsBytes)], { type: 'application/javascript+module' }),
+      '_worker.js'
+    );
+  }
+
+  const deployment = await cfRequest<{ id: string; url?: string }>(
+    params.token,
+    `/accounts/${encodeURIComponent(params.accountId)}/pages/projects/${encodeURIComponent(params.projectName)}/deployments`,
+    {
+      method: 'POST',
+      body: formData,
+    }
+  );
+
+  return {
+    pagesDevDomain: subdomain,
+    deploymentUrl: deployment.url || `https://${subdomain}`,
+    fileCount: assets.length,
+  };
+}
+
+/** 创建并触发关联 GitHub 仓库的 Cloudflare Pages 原生构建 */
+export async function deployPagesWithGithubIntegration(params: {
+  token: string;
+  accountId: string;
+  projectName: string;
+  owner: string;
+  repo: string;
+  branch: string;
+  buildCommand: string;
+  outputDir: string;
+  compatibilityDate: string;
+  nodejsCompat: boolean;
+  envVars: Array<{ key: string; value: string; isSecret: boolean }>;
+  kvMap: Record<string, string>;
+  d1Map: Record<string, string>;
+  r2Map: Record<string, string>;
+}): Promise<{ pagesDevDomain: string; deploymentUrl: string }> {
+  const deploymentConfig = buildPagesDeploymentConfig({
+    compatibilityDate: params.compatibilityDate,
+    nodejsCompat: params.nodejsCompat,
+    envVars: params.envVars,
+    kvMap: params.kvMap,
+    d1Map: params.d1Map,
+    r2Map: params.r2Map,
+  });
+
+  const { subdomain } = await ensurePagesProject({
+    token: params.token,
+    accountId: params.accountId,
+    projectName: params.projectName,
+    deploymentConfig,
+    githubSource: {
+      owner: params.owner,
+      repo: params.repo,
+      branch: params.branch,
+      buildCommand: params.buildCommand,
+      outputDir: params.outputDir,
+    },
+  });
+
+  const triggered = await cfRequest<{ id: string; url?: string }>(
+    params.token,
+    `/accounts/${encodeURIComponent(params.accountId)}/pages/projects/${encodeURIComponent(params.projectName)}/deployments`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ branch: params.branch }),
+    }
+  );
+
+  return {
+    pagesDevDomain: subdomain,
+    deploymentUrl: triggered?.url || `https://${subdomain}`,
+  };
+}
+
+/** 为 Pages 项目绑定自定义域名、写入 DNS CNAME 并轮询等待 SSL 激活 */
+export async function bindPagesCustomDomain(params: {
+  token: string;
+  accountId: string;
+  projectName: string;
+  pagesDevDomain: string;
+  customDomain: string;
+  zoneId?: string;
+  waitForSsl?: boolean;
+  onLog: (msg: string) => void;
+}): Promise<{ status: string; domainUrl: string }> {
+  const domain = params.customDomain.trim().toLowerCase();
+
+  let zoneId = params.zoneId;
+  if (!zoneId) {
+    const zones = await cfRequest<Array<{ id: string; name: string }>>(
+      params.token,
+      '/zones?per_page=50'
+    );
+    const matched = (zones || [])
+      .filter((z) => domain === z.name || domain.endsWith(`.${z.name}`))
+      .sort((a, b) => b.name.length - a.name.length)[0];
+    zoneId = matched?.id;
+  }
+
+  if (zoneId) {
+    const existingRecords = await cfRequest<Array<{ id: string; type: string; content: string }>>(
+      params.token,
+      `/zones/${encodeURIComponent(zoneId)}/dns_records?name=${encodeURIComponent(domain)}`
+    );
+    const cnameRecord = (existingRecords || []).find((r) => r.type === 'CNAME');
+    if (cnameRecord) {
+      if (cnameRecord.content !== params.pagesDevDomain) {
+        await cfRequest<unknown>(
+          params.token,
+          `/zones/${encodeURIComponent(zoneId)}/dns_records/${encodeURIComponent(cnameRecord.id)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({
+              type: 'CNAME',
+              name: domain,
+              content: params.pagesDevDomain,
+              proxied: true,
+            }),
+          }
+        );
+        params.onLog(`已更新 DNS CNAME：${domain} → ${params.pagesDevDomain}`);
+      }
+    } else {
+      await cfRequest<unknown>(
+        params.token,
+        `/zones/${encodeURIComponent(zoneId)}/dns_records`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            type: 'CNAME',
+            name: domain,
+            content: params.pagesDevDomain,
+            proxied: true,
+          }),
+        }
+      );
+      params.onLog(`已添加 DNS CNAME：${domain} → ${params.pagesDevDomain}`);
+    }
+  } else {
+    params.onLog(`未在当前账号匹配到 ${domain} 的 Zone，请确认外部 DNS 已 CNAME 至 ${params.pagesDevDomain}`);
+  }
+
+  try {
+    await cfRequest<unknown>(
+      params.token,
+      `/accounts/${encodeURIComponent(params.accountId)}/pages/projects/${encodeURIComponent(params.projectName)}/domains`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ name: domain }),
+      }
+    );
+    params.onLog(`已绑定自定义域名 ${domain}`);
+  } catch (err) {
+    if (!(err instanceof CloudflareApiError && err.message.toLowerCase().includes('already'))) {
+      throw err;
+    }
+  }
+
+  let status = 'initializing';
+  if (params.waitForSsl) {
+    params.onLog('正在等待 Cloudflare 签发 SSL 证书（最多等待 30 秒）...');
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
+      try {
+        const info = await cfRequest<{ status?: string }>(
+          params.token,
+          `/accounts/${encodeURIComponent(params.accountId)}/pages/projects/${encodeURIComponent(params.projectName)}/domains/${encodeURIComponent(domain)}`
+        );
+        status = info?.status || status;
+        if (status === 'active') {
+          params.onLog(`自定义域名 https://${domain} SSL 证书已激活！`);
+          break;
+        }
+      } catch {
+        // 忽略轮询瞬时错误
+      }
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+
+  return { status, domainUrl: `https://${domain}` };
+}
