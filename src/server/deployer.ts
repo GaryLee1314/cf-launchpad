@@ -13,9 +13,11 @@ import {
   ensureD1Database,
   ensureKvNamespace,
   ensureR2Bucket,
+  executeD1SqlViaApi,
 } from './cloudflare.ts';
 import {
   fetchGithubStaticDirectoryFiles,
+  fetchGithubTextFile,
   fetchLatestGithubWorkflowRun,
   parseGithubRepoInput,
   upsertGithubRepoFile,
@@ -400,9 +402,37 @@ export async function executeCloudDeployStream(
     // 3. 模式二：绑定 Cloudflare Pages 原生 Git 构建
     else if (req.deployMode === 'cf_git') {
       if (req.target !== 'pages') {
-        throw new Error('Cloudflare 原生 Git API 仅适用于 Pages；Workers 请使用「自动注入 GitHub Actions」');
+        throw new Error('Cloudflare 原生 Git API 绑定仅适用于 Pages 项目；纯 Worker 若需原生 Git 请在 CF Workers 后台连接仓库（或选用 GitHub Actions 模式）');
       }
-      await emit('step', `正在关联 GitHub 仓库 ${owner}/${repo} 到 Cloudflare Pages...`, {
+
+      // 若存在 D1 schema.sql，先通过 Cloudflare D1 API 直接在云端建表初始化
+      for (const d1 of d1List) {
+        if (d1.schemaFile) {
+          const sql = await fetchGithubTextFile({
+            owner,
+            repo,
+            branch,
+            filePath: d1.schemaFile,
+            token: req.githubToken,
+          });
+          if (sql) {
+            await emit('step', `正在通过 D1 API 执行初始化脚本 ${d1.schemaFile}...`, {
+              stage: '初始化 D1',
+            });
+            try {
+              await executeD1SqlViaApi(cfToken, cfAccountId, d1.id, sql);
+              await emit('info', `D1 数据库「${d1.name}」表结构初始化完成`);
+            } catch (err) {
+              await emit(
+                'warn',
+                `D1 脚本执行提示（若表已存在可忽略）：${err instanceof Error ? err.message : String(err)}`
+              );
+            }
+          }
+        }
+      }
+
+      await emit('step', `正在关联 GitHub 仓库 ${owner}/${repo} 到 Cloudflare Pages 并注入 KV/D1/R2 绑定...`, {
         stage: '绑定 Git',
       });
       const res = await deployPagesWithGithubIntegration({

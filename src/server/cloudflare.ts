@@ -144,6 +144,25 @@ export async function ensureD1Database(
   return { id: created.uuid, name: created.name, reused: false };
 }
 
+/** 通过 Cloudflare D1 REST API 在云端直接执行 SQL 脚本（如初始化 schema.sql） */
+export async function executeD1SqlViaApi(
+  token: string,
+  accountId: string,
+  databaseId: string,
+  sql: string
+): Promise<void> {
+  const cleanSql = sql.trim();
+  if (!cleanSql) return;
+  await cfRequest<unknown>(
+    token,
+    `/accounts/${encodeURIComponent(accountId)}/d1/database/${encodeURIComponent(databaseId)}/query`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ sql: cleanSql }),
+    }
+  );
+}
+
 /** 创建或复用 R2 存储桶 */
 export async function ensureR2Bucket(
   token: string,

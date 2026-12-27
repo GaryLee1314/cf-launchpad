@@ -210,6 +210,32 @@ export async function fetchGithubRepoInspectionData(params: {
   };
 }
 
+/** 读取 GitHub 仓库中指定文本文件内容（用于获取 schema.sql 等） */
+export async function fetchGithubTextFile(params: {
+  owner: string;
+  repo: string;
+  branch: string;
+  filePath: string;
+  token?: string | null;
+}): Promise<string | null> {
+  try {
+    const encodedPath = params.filePath
+      .split('/')
+      .map(encodeURIComponent)
+      .join('/');
+    const fileData = await ghFetch<{ content?: string; encoding?: string }>(
+      `/repos/${params.owner}/${params.repo}/contents/${encodedPath}?ref=${encodeURIComponent(params.branch)}`,
+      params.token
+    );
+    if (fileData.content && fileData.encoding === 'base64') {
+      return decodeBase64Utf8(fileData.content);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** 内存中的静态文件项 */
 export interface GithubStaticFile {
   relPath: string;
