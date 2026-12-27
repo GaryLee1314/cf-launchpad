@@ -511,9 +511,13 @@ export function App() {
             }}
             className="group flex items-center gap-2.5 rounded text-left"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded border border-[#3B2B42] bg-[#894CAA] text-[#F4EFE6] group-hover:border-[#E5A93C]">
-              <Rocket className="h-4 w-4" />
-            </div>
+            <img
+              src="/profile.png"
+              alt="CF Launchpad 黑猫徽标"
+              width="32"
+              height="32"
+              className="h-8 w-8 rounded object-cover border border-[#3B2B42] group-hover:border-[#E5A93C] transition-colors"
+            />
             <div className="flex items-center gap-2">
               <span className="font-display text-base sm:text-lg font-semibold tracking-tight text-[#F4EFE6] group-hover:text-[#E5A93C]">
                 CF Launchpad
