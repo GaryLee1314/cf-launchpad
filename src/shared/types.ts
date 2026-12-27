@@ -15,6 +15,13 @@ export interface CfZoneInfo {
   status: string;
 }
 
+/** Cloudflare Token 能力探测结果 */
+export interface CfTokenCapabilities {
+  pages: boolean;
+  workers: boolean;
+  zones: boolean;
+}
+
 /** 保存在用户浏览器 localStorage 的 Cloudflare 账号档案 */
 export interface CfProfileLocal {
   id: string;
@@ -24,6 +31,7 @@ export interface CfProfileLocal {
   accountName: string;
   zones: CfZoneInfo[];
   defaultZone: string;
+  capabilities?: CfTokenCapabilities;
   createdAt: string;
 }
 
@@ -88,6 +96,7 @@ export interface ProjectManifest {
   buildCommand: string;
   outputDir: string;
   workerEntry?: string;
+  assetsBinding?: string;
   hasWranglerConfig: boolean;
   wranglerFileName?: string;
   enableSpaFallback: boolean;
@@ -116,6 +125,7 @@ export interface CloudDeployRequest {
   buildCommand: string;
   outputDir: string;
   workerEntry?: string;
+  assetsBinding?: string;
   enableSpaFallback: boolean;
   enableStaticRoutes: boolean;
   writeWranglerFile: boolean;

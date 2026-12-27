@@ -170,6 +170,7 @@ export function App() {
   const [buildCommand, setBuildCommand] = useState('');
   const [outputDir, setOutputDir] = useState('');
   const [workerEntry, setWorkerEntry] = useState('');
+  const [assetsBinding, setAssetsBinding] = useState<string | undefined>(undefined);
   const [enableSpaFallback, setEnableSpaFallback] = useState(false);
   const [enableStaticRoutes, setEnableStaticRoutes] = useState(false);
   const [writeWranglerFile, setWriteWranglerFile] = useState(false);
@@ -289,6 +290,7 @@ export function App() {
     setBuildCommand(m.buildCommand);
     setOutputDir(m.outputDir);
     setWorkerEntry(m.workerEntry || '');
+    setAssetsBinding(m.assetsBinding);
     setEnableSpaFallback(m.enableSpaFallback);
     setEnableStaticRoutes(m.enableStaticRoutes);
     setWriteWranglerFile(m.target === 'workers');
@@ -462,6 +464,7 @@ export function App() {
       buildCommand: buildCommand.trim(),
       outputDir: outputDir.trim() || '.',
       workerEntry: workerEntry.trim() || undefined,
+      assetsBinding,
       enableSpaFallback,
       enableStaticRoutes,
       writeWranglerFile,
@@ -928,7 +931,7 @@ export function App() {
                   </div>
                 )}
 
-                {/* 部署方式 3 选 1 */}
+                {/* 部署方式 3 选 1（选择非 Actions 模式时自动联动切换为 CF Pages） */}
                 <div>
                   <label className="mb-2.5 block text-sm font-semibold text-white">
                     选择连接与部署方式
@@ -938,7 +941,12 @@ export function App() {
                       <button
                         key={mode.id}
                         type="button"
-                        onClick={() => setDeployMode(mode.id)}
+                        onClick={() => {
+                          setDeployMode(mode.id);
+                          if (mode.id !== 'github_actions' && target === 'workers') {
+                            setTarget('pages');
+                          }
+                        }}
                         className={`rounded-xl border p-4 text-left transition ${
                           deployMode === mode.id
                             ? 'border-cyan-400 bg-cyan-500/10 shadow-md shadow-cyan-500/10'
@@ -985,21 +993,45 @@ export function App() {
                       部署目标平台
                     </label>
                     <div className="grid grid-cols-2 gap-2">
-                      {(['pages', 'workers'] as const).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setTarget(t)}
-                          className={`rounded-xl border py-2.5 text-xs font-semibold transition ${
-                            target === t
-                              ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300'
-                              : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {t === 'pages' ? 'CF Pages' : 'CF Workers'}
-                        </button>
-                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setTarget('pages')}
+                        className={`rounded-xl border py-2.5 text-xs font-semibold transition ${
+                          target === 'pages'
+                            ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300'
+                            : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        CF Pages
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTarget('workers');
+                          if (deployMode !== 'github_actions') {
+                            setDeployMode('github_actions');
+                          }
+                        }}
+                        title="选择 CF Workers 将自动切换为 GitHub Actions 部署模式"
+                        className={`rounded-xl border py-2.5 text-xs font-semibold transition ${
+                          target === 'workers'
+                            ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300'
+                            : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        CF Workers
+                      </button>
                     </div>
+                    {deployMode !== 'github_actions' && (
+                      <p className="mt-1.5 text-[11px] text-slate-500">
+                        当前方式仅支持 CF Pages（点 CF Workers 会自动切换为 GitHub Actions）
+                      </p>
+                    )}
+                    {target === 'workers' && currentCfProfile?.capabilities && !currentCfProfile.capabilities.workers && (
+                      <p className="mt-1.5 text-[11px] text-amber-300">
+                        ⚠️ 当前 Token 缺 Workers 权限，建议回第 1 步重新用「一键生成 Token」创建。
+                      </p>
+                    )}
                   </div>
 
                   <div>

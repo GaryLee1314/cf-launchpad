@@ -3,7 +3,7 @@
  * 负责 Token 校验、Zone 查询、KV/D1/R2 创建与复用、内存 Pages Direct Upload、Git 集成与域名 SSL 绑定。
  */
 import { blake3 } from '@noble/hashes/blake3.js';
-import type { CfAccountInfo, CfZoneInfo } from '../shared/types.ts';
+import type { CfAccountInfo, CfTokenCapabilities, CfZoneInfo } from '../shared/types.ts';
 import { assertValidCfTokenFormat, encodeBase64Bytes } from './security.ts';
 
 const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
@@ -55,10 +55,11 @@ async function cfRequest<T>(
   return parsed.result;
 }
 
-/** 校验 Cloudflare API Token 并拉取账户及托管域名列表 */
+/** 校验 Cloudflare API Token 并拉取账户、托管域名及接口权限能力 */
 export async function verifyCloudflareToken(token: string): Promise<{
   accounts: CfAccountInfo[];
   zones: CfZoneInfo[];
+  capabilities: CfTokenCapabilities;
 }> {
   const clean = assertValidCfTokenFormat(token);
   await cfRequest<{ status: string }>(clean, '/user/tokens/verify');
@@ -71,7 +72,10 @@ export async function verifyCloudflareToken(token: string): Promise<{
     throw new CloudflareApiError('未获取到可用 Cloudflare 账户，请检查 Token 权限');
   }
 
+  const primaryAccountId = accounts[0].id;
+
   let zones: CfZoneInfo[] = [];
+  let canZones = false;
   try {
     const rawZones = await cfRequest<Array<{ id: string; name: string; status: string }>>(
       clean,
@@ -82,14 +86,66 @@ export async function verifyCloudflareToken(token: string): Promise<{
       name: z.name,
       status: z.status,
     }));
+    canZones = true;
   } catch {
     zones = [];
+    canZones = false;
+  }
+
+  // 主动探测该 Token 是否具备 Pages 与 Workers 读取权限，提前告知用户
+  let canPages = false;
+  try {
+    await cfRequest<unknown>(clean, `/accounts/${encodeURIComponent(primaryAccountId)}/pages/projects?per_page=1`);
+    canPages = true;
+  } catch {
+    canPages = false;
+  }
+
+  let canWorkers = false;
+  try {
+    await cfRequest<unknown>(clean, `/accounts/${encodeURIComponent(primaryAccountId)}/workers/scripts`);
+    canWorkers = true;
+  } catch {
+    canWorkers = false;
   }
 
   return {
     accounts: accounts.map((a) => ({ id: a.id, name: a.name })),
     zones,
+    capabilities: {
+      pages: canPages,
+      workers: canWorkers,
+      zones: canZones,
+    },
   };
+}
+
+/** 若 Pages 项目尚不存在则预创建空项目并写入绑定，便于 GitHub Actions 首次部署前绑定域名 */
+export async function ensurePagesProjectPrecreated(params: {
+  token: string;
+  accountId: string;
+  projectName: string;
+  compatibilityDate: string;
+  nodejsCompat: boolean;
+  envVars: Array<{ key: string; value: string; isSecret: boolean }>;
+  kvMap: Record<string, string>;
+  d1Map: Record<string, string>;
+  r2Map: Record<string, string>;
+}): Promise<void> {
+  const deploymentConfig = buildPagesDeploymentConfig({
+    compatibilityDate: params.compatibilityDate,
+    nodejsCompat: params.nodejsCompat,
+    envVars: params.envVars,
+    kvMap: params.kvMap,
+    d1Map: params.d1Map,
+    r2Map: params.r2Map,
+  });
+  await ensurePagesProject({
+    token: params.token,
+    accountId: params.accountId,
+    projectName: params.projectName,
+    deploymentConfig,
+  });
 }
 
 /** 创建或复用 KV 命名空间 */

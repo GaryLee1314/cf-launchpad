@@ -339,6 +339,8 @@ export function detectGithubProjectFromFiles(params: {
     notes.push(`检测到 ${schemaFile}，已自动建议创建 D1 数据库并在工作流中添加远程建表步骤。`);
   }
 
+  const assetsBinding = (wranglerObj?.assets as { binding?: string } | undefined)?.binding;
+
   return {
     githubRepo: `${params.owner}/${params.repo}`,
     githubBranch: params.branch,
@@ -351,6 +353,7 @@ export function detectGithubProjectFromFiles(params: {
     buildCommand,
     outputDir,
     workerEntry,
+    assetsBinding,
     hasWranglerConfig: Boolean(wranglerFileName),
     wranglerFileName,
     enableSpaFallback,

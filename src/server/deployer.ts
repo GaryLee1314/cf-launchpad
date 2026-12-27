@@ -12,6 +12,7 @@ import {
   deployPagesWithGithubIntegration,
   ensureD1Database,
   ensureKvNamespace,
+  ensurePagesProjectPrecreated,
   ensureR2Bucket,
   executeD1SqlViaApi,
 } from './cloudflare.ts';
@@ -57,6 +58,7 @@ function generateWranglerJsonc(params: {
     if (params.outputDir && params.outputDir !== '.') {
       cfg.assets = {
         directory: params.outputDir,
+        ...(params.req.assetsBinding ? { binding: params.req.assetsBinding } : {}),
         ...(params.req.enableSpaFallback ? { not_found_handling: 'single-page-application' } : {}),
       };
     }
@@ -376,6 +378,17 @@ export async function executeCloudDeployStream(
 
       if (req.customDomain?.trim() && req.target === 'pages') {
         pagesDevUrl = `https://${projectName}.pages.dev`;
+        await ensurePagesProjectPrecreated({
+          token: cfToken,
+          accountId: cfAccountId,
+          projectName,
+          compatibilityDate: req.compatibilityDate,
+          nodejsCompat: req.nodejsCompat,
+          envVars: req.envVars,
+          kvMap,
+          d1Map,
+          r2Map,
+        });
         const domainRes = await bindPagesCustomDomain({
           token: cfToken,
           accountId: cfAccountId,
@@ -396,7 +409,7 @@ export async function executeCloudDeployStream(
         primaryUrl =
           req.target === 'pages'
             ? `https://${projectName}.pages.dev`
-            : actionsRunUrl || actionsUrl;
+            : `https://${projectName}.workers.dev`;
       }
     }
     // 3. 模式二：绑定 Cloudflare Pages 原生 Git 构建

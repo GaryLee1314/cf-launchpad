@@ -3,6 +3,7 @@
  */
 import type {
   CfAccountInfo,
+  CfTokenCapabilities,
   CfZoneInfo,
   CloudDeployRequest,
   DeployLogEvent,
@@ -17,6 +18,7 @@ export function buildCloudflarePrefilledTokenUrl(): string {
     { key: 'account_settings', type: 'read' },
     { key: 'page', type: 'edit' },
     { key: 'workers_scripts', type: 'edit' },
+    { key: 'workers_routes', type: 'edit' },
     { key: 'workers_kv_storage', type: 'edit' },
     { key: 'd1', type: 'edit' },
     { key: 'workers_r2', type: 'edit' },
@@ -64,8 +66,18 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 export function verifyCfTokenApi(token: string): Promise<{
   accounts: CfAccountInfo[];
   zones: CfZoneInfo[];
+  capabilities: CfTokenCapabilities;
 }> {
   return postJson('/api/profiles/verify-cf', { token });
+}
+
+/** 探测线上站点 URL 是否已正式生效可访问 */
+export function checkPublicUrlReadyApi(url: string): Promise<{
+  ready: boolean;
+  status: number;
+  detail?: string;
+}> {
+  return postJson('/api/check-url', { url });
 }
 
 /** 校验 GitHub Token */

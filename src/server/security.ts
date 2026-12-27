@@ -121,6 +121,31 @@ export function assertValidCfTokenFormat(token: string): string {
   return clean;
 }
 
+/** 校验探活 URL 必须为公网标准 HTTPS 域名（防 SSRF 访问内网） */
+export function assertSafePublicHttpsUrl(rawUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new ValidationError('无效的目标 URL');
+  }
+  if (parsed.protocol !== 'https:' || parsed.port) {
+    throw new ValidationError('仅允许探测标准 443 端口的 HTTPS 公网地址');
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
+    /^[0-9.:[\]]+$/.test(host)
+  ) {
+    throw new ValidationError('禁止探测内网或 IP 地址');
+  }
+  return parsed.toString();
+}
+
 /** 解析允许的 CORS 白名单 */
 function parseAllowedOrigins(envObj?: { ALLOWED_ORIGINS?: string }): Set<string> {
   const raw = envObj?.ALLOWED_ORIGINS || '';

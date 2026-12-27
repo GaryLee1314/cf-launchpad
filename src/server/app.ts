@@ -17,6 +17,7 @@ import {
 } from './github.ts';
 import {
   assertSafeBranchName,
+  assertSafePublicHttpsUrl,
   createRateLimitMiddleware,
   createSecurityMiddleware,
 } from './security.ts';
@@ -58,6 +59,7 @@ apiApp.post('/api/profiles/verify-cf', async (c) => {
     ok: true,
     accounts: verified.accounts,
     zones: verified.zones,
+    capabilities: verified.capabilities,
   });
 });
 
@@ -124,6 +126,36 @@ apiApp.post('/api/github/workflow-run', async (c) => {
     token: body.githubToken || null,
   });
   return c.json({ ok: true, run });
+});
+
+/** 探测线上站点 HTTPS 与域名是否已生效可访问 */
+apiApp.post('/api/check-url', async (c) => {
+  const body = (await c.req.json()) as { url?: string };
+  if (!body.url?.trim()) {
+    return c.json({ ok: false, error: '缺少检测 URL' }, 400);
+  }
+  const safeUrl = assertSafePublicHttpsUrl(body.url);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const resp = await fetch(safeUrl, {
+      method: 'HEAD',
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+    // Cloudflare Error 522/523/525/526/530 或 1016 DNS 未生效视作尚未就绪
+    const ready = resp.status > 0 && resp.status < 520;
+    return c.json({ ok: true, ready, status: resp.status });
+  } catch (err) {
+    return c.json({
+      ok: true,
+      ready: false,
+      status: 0,
+      detail: err instanceof Error ? err.message : '尚未连通',
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 });
 
 /** 无状态单次流式部署（直接返回 SSE 事件流，不依赖跨请求内存状态） */

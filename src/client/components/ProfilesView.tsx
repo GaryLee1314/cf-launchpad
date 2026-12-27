@@ -103,6 +103,7 @@ export function ProfilesView({
         accountName: primary.name,
         zones: res.zones,
         defaultZone,
+        capabilities: res.capabilities,
         createdAt: new Date().toISOString(),
       };
       saveCfProfileLocal(record);
@@ -296,6 +297,11 @@ export function ProfilesView({
                       )}
                       {p.zones.length > 3 && (
                         <span className="text-[11px] text-slate-500">+{p.zones.length - 3}</span>
+                      )}
+                      {p.capabilities && !p.capabilities.workers && (
+                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                          缺 Workers 权限
+                        </span>
                       )}
                     </div>
                   </div>
