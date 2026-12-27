@@ -1,6 +1,5 @@
 /**
- * 已部署项目台账视图组件
- * 区分自动部署模式（GitHub Actions / CF 原生 Git）与手动直传模式，支持安全销毁 Cloudflare 线上项目。
+ * 已部署项目台账视图组件（深茄紫精装专著风）
  */
 import {
   AlertTriangle,
@@ -107,83 +106,85 @@ export function ProjectsView({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-6 animate-fade-up">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#3B2B42]">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onBackWizard}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-slate-500 hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-3.5 py-2 font-mono text-xs text-[#CFC4D6] hover:text-[#F4EFE6]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             返回部署向导
           </button>
-          <h2 className="text-lg font-bold text-white">已部署项目台账</h2>
+          <h2 className="font-display text-xl font-bold text-[#F4EFE6]">已部署项目台账</h2>
         </div>
 
         {projects.length > 0 && (
           <div className="relative w-full max-w-xs">
-            <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-500" />
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#9F8EA8]" />
             <input
               type="text"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="搜索项目名或仓库..."
-              className="w-full rounded-xl border border-slate-800 bg-slate-900/70 py-2 pl-10 pr-4 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+              className="w-full rounded border border-[#3B2B42] bg-[#130E16] py-2 pl-9 pr-4 text-xs text-[#F4EFE6] placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
             />
           </div>
         )}
       </div>
 
       {noticeMsg && (
-        <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-xs text-cyan-200">
+        <div className="rounded border border-[#894CAA] bg-[#211725] px-4 py-3 font-mono text-xs text-[#E2BDF4]">
           {noticeMsg}
         </div>
       )}
 
       {projects.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 py-20 text-center backdrop-blur-xl">
-          <Rocket className="mx-auto mb-3 h-9 w-9 text-slate-600" />
-          <h3 className="text-base font-semibold text-slate-200">暂无部署记录</h3>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
+        <div className="monograph-card rounded py-16 text-center">
+          <Rocket className="mx-auto mb-3 h-8 w-8 text-[#E5A93C]" />
+          <h3 className="font-display text-base font-semibold text-[#F4EFE6]">暂无部署记录</h3>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-[#9F8EA8]">
             完成任意 GitHub 仓库的首次部署后，这里会自动保存配置快照以便管理或重推配置。
           </p>
           <button
             type="button"
             onClick={onBackWizard}
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-400"
+            className="mt-5 inline-flex items-center gap-2 rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-5 py-2.5 font-mono text-xs font-medium text-[#F4EFE6]"
           >
-            立即去部署
+            立即去部署 →
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {filtered.map((p) => {
             const isAutoDeploy = p.deployMode === 'github_actions' || p.deployMode === 'cf_git';
             return (
-              <div
+              <article
                 key={p.id}
-                className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-slate-900/65 p-6 shadow-lg backdrop-blur-xl transition hover:border-cyan-500/35"
+                className="monograph-interactive rounded p-6 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold text-white">{p.projectName}</h3>
-                        <span className="rounded-md bg-cyan-500/15 px-2 py-0.5 text-[11px] font-medium text-cyan-300">
+                        <h3 className="font-display text-lg font-semibold text-[#F4EFE6]">
+                          {p.projectName}
+                        </h3>
+                        <span className="rounded-sm bg-[#894CAA] px-2 py-0.5 font-mono text-[11px] font-medium text-[#F4EFE6]">
                           {p.target === 'pages' ? 'Pages' : 'Workers'}
                         </span>
-                        <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+                        <span className="rounded-sm border border-[#3B2B42] bg-[#130E16] px-2 py-0.5 font-mono text-[11px] text-[#CFC4D6]">
                           {MODE_LABELS[p.deployMode]}
                         </span>
                       </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-xs text-[#9F8EA8]">
                         <span>
                           账号：{p.cfProfileAlias} · {p.framework}
                         </span>
                         {isAutoDeploy && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          <span className="inline-flex items-center gap-1.5 text-[#E5A93C]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#E5A93C]" />
                             已开启 push 自动部署
                           </span>
                         )}
@@ -193,22 +194,22 @@ export function ProjectsView({
                       type="button"
                       onClick={() => openDeleteModal(p)}
                       title="删除项目"
-                      className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/15 hover:text-rose-400"
+                      className="rounded border border-transparent hover:border-[#E5A93C] p-1.5 text-[#9F8EA8] hover:bg-[#130E16] hover:text-[#F4EFE6]"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300">
-                    <Github className="h-4 w-4 shrink-0 text-slate-300" />
-                    <span className="truncate font-mono">
+                  <div className="flex items-center gap-2 rounded border border-[#3B2B42] bg-[#130E16] px-3.5 py-2.5 font-mono text-xs text-[#D8ACEE]">
+                    <Github className="h-4 w-4 shrink-0 text-[#CFC4D6]" />
+                    <span className="truncate">
                       {p.githubRepo} ({p.githubBranch || 'main'})
                     </span>
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-3.5">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#3B2B42] pt-3.5">
+                  <div className="flex items-center gap-1.5 font-mono text-xs text-[#9F8EA8]">
                     <Clock className="h-3.5 w-3.5" />
                     <span>{new Date(p.lastDeployedAt).toLocaleString('zh-CN')}</span>
                   </div>
@@ -218,7 +219,7 @@ export function ProjectsView({
                         href={p.actionsUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500 hover:bg-slate-700"
+                        className="inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-3 py-1.5 font-mono text-xs text-[#CFC4D6] hover:text-[#E5A93C]"
                       >
                         Actions
                         <ExternalLink className="h-3 w-3" />
@@ -229,7 +230,7 @@ export function ProjectsView({
                         href={p.primaryUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500 hover:bg-slate-700"
+                        className="inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-3 py-1.5 font-mono text-xs text-[#F4EFE6] hover:text-[#E5A93C]"
                       >
                         访问
                         <ExternalLink className="h-3 w-3" />
@@ -243,11 +244,7 @@ export function ProjectsView({
                           ? '平时推代码会自动部署；此处用于重推配置或重新同步 Secrets'
                           : '拉取 GitHub 最新静态代码并重新上传'
                       }
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold ${
-                        isAutoDeploy
-                          ? 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-200 hover:border-cyan-400 hover:bg-cyan-500/25'
-                          : 'bg-cyan-500 text-slate-950 hover:bg-cyan-400'
-                      }`}
+                      className="inline-flex items-center gap-1.5 rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-3.5 py-1.5 font-mono text-xs font-medium text-[#F4EFE6]"
                     >
                       {isAutoDeploy ? (
                         <>
@@ -263,7 +260,7 @@ export function ProjectsView({
                     </button>
                   </div>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -272,15 +269,15 @@ export function ProjectsView({
       {/* 安全删除确认弹窗 */}
       {pendingDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-[#0d121d] p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
+          <div className="w-full max-w-md rounded border border-[#3B2B42] bg-[#211725] p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#3B2B42]">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-400">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-[#3B2B42] bg-[#130E16] text-[#E5A93C]">
                   <AlertTriangle className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">删除项目确认</h3>
-                  <p className="text-xs text-slate-400">
+                  <h3 className="font-display text-base font-bold text-[#F4EFE6]">删除项目确认</h3>
+                  <p className="font-mono text-xs text-[#9F8EA8]">
                     {pendingDelete.projectName} ({pendingDelete.target === 'pages' ? 'CF Pages' : 'CF Workers'})
                   </p>
                 </div>
@@ -288,7 +285,7 @@ export function ProjectsView({
               <button
                 type="button"
                 onClick={() => !deleting && setPendingDelete(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded border border-transparent hover:border-[#E5A93C] p-1 text-[#9F8EA8] hover:text-[#F4EFE6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -296,30 +293,30 @@ export function ProjectsView({
 
             <div className="mt-5 space-y-3">
               {matchedCfForDelete ? (
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-100">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] p-3.5 text-xs text-[#CFC4D6]">
                   <input
                     type="checkbox"
                     checked={alsoDeleteRemote}
                     onChange={(e) => setAlsoDeleteRemote(e.target.checked)}
-                    className="mt-0.5 accent-rose-500"
+                    className="mt-0.5 accent-[#E5A93C]"
                   />
                   <div>
-                    <div className="font-semibold text-rose-200">
+                    <div className="font-semibold text-[#F4EFE6]">
                       同时彻底删除 Cloudflare 线上项目
                     </div>
-                    <div className="mt-1 leading-relaxed text-rose-200/80">
+                    <div className="mt-1 leading-relaxed text-[#9F8EA8]">
                       将销毁账号「{matchedCfForDelete.alias}」下的线上服务、路由与自定义域名绑定（已创建的 KV / D1 / R2 存储会保留）。
                     </div>
                   </div>
                 </label>
               ) : (
-                <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-xs text-slate-400">
+                <div className="rounded border border-[#3B2B42] bg-[#130E16] p-3 text-xs text-[#9F8EA8]">
                   未在当前浏览器匹配到该项目的 Cloudflare 账号凭证，仅支持移除本地台账记录。
                 </div>
               )}
 
               {deleteError && (
-                <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+                <div className="rounded border border-rose-500/50 bg-rose-950/30 px-3 py-2 font-mono text-xs text-rose-200">
                   {deleteError}
                 </div>
               )}
@@ -330,7 +327,7 @@ export function ProjectsView({
                 type="button"
                 disabled={deleting}
                 onClick={() => setPendingDelete(null)}
-                className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                className="rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-4 py-2 font-mono text-xs text-[#CFC4D6]"
               >
                 取消
               </button>
@@ -338,10 +335,10 @@ export function ProjectsView({
                 type="button"
                 disabled={deleting}
                 onClick={() => void handleConfirmDelete()}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
+                className={`inline-flex items-center gap-1.5 rounded border px-4 py-2 font-mono text-xs font-medium ${
                   alsoDeleteRemote && matchedCfForDelete
-                    ? 'bg-rose-500 text-white hover:bg-rose-400'
-                    : 'bg-slate-100 text-slate-950 hover:bg-white'
+                    ? 'border-rose-500 bg-rose-600 text-white hover:border-[#E5A93C] hover:bg-rose-500'
+                    : 'border-[#894CAA] bg-[#894CAA] text-[#F4EFE6] hover:border-[#E5A93C] hover:bg-[#9658B8]'
                 } disabled:opacity-50`}
               >
                 {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

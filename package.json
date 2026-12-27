@@ -14,6 +14,9 @@
     "deploy:worker": "npm run build && npx wrangler deploy -c wrangler.workers.jsonc"
   },
   "dependencies": {
+    "@fontsource-variable/fira-code": "^6.0.0",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.1",
+    "@fontsource-variable/space-grotesk": "^6.0.1",
     "@noble/hashes": "^2.5.1",
     "hono": "^4.7.4",
     "lucide-react": "^0.475.0",

@@ -1,5 +1,5 @@
 /**
- * 第 1 步：连接 Cloudflare 与可选 GitHub 账号（纯浏览器 localStorage 存储）
+ * 第 1 步：连接 Cloudflare 与可选 GitHub 账号（深茄紫精装专著风）
  */
 import {
   ArrowRight,
@@ -152,23 +152,30 @@ export function ProfilesView({
   };
 
   return (
-    <section className="rounded-2xl border border-white/[0.08] bg-slate-900/70 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-orange-500/15 text-orange-400 ring-1 ring-orange-500/25">
-            <Cloud className="h-6 w-6" />
+    <section className="monograph-card rounded p-6 sm:p-8 animate-fade-up">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#3B2B42]">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-[#2A1D2F] border border-[#3B2B42] text-[#E5A93C]">
+            <Cloud className="h-5 w-5" />
           </div>
-          <h2 className="text-xl font-bold text-white">连接你的 Cloudflare 账号</h2>
+          <div>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-[#E5A93C]">
+              STEP 01 // CLOUDFLARE AUTH
+            </span>
+            <h2 className="font-display text-xl font-bold text-[#F4EFE6]">
+              连接你的 Cloudflare 账号
+            </h2>
+          </div>
         </div>
 
         <a
           href={buildCloudflarePrefilledTokenUrl()}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-orange-500/40 bg-orange-500/15 px-4 py-2.5 text-sm font-semibold text-orange-200 hover:border-orange-400 hover:bg-orange-500/25 hover:shadow-lg hover:shadow-orange-500/10"
+          className="inline-flex shrink-0 items-center gap-2 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-4 py-2 font-mono text-xs font-medium text-[#E5A93C]"
         >
           去 Cloudflare 一键生成 Token
-          <ExternalLink className="h-4 w-4" />
+          <ExternalLink className="h-3.5 w-3.5" />
         </a>
       </div>
 
@@ -176,13 +183,13 @@ export function ProfilesView({
       {cfProfiles.length > 0 && (
         <div className="mt-6 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-              选择要使用的目标账号
+            <span className="font-mono text-xs uppercase tracking-wider text-[#9F8EA8]">
+              选择目标账号
             </span>
             <button
               type="button"
               onClick={() => setShowAddCfForm((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-cyan-400 hover:bg-cyan-500/10 hover:text-cyan-300"
+              className="inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-2.5 py-1 font-mono text-xs text-[#D8ACEE] hover:text-[#E5A93C]"
             >
               <Plus className="h-3.5 w-3.5" />
               {showAddCfForm ? '收起添加表单' : '添加其他账号'}
@@ -201,20 +208,22 @@ export function ProfilesView({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') onSelectCfProfile(p.id);
                   }}
-                  className={`rounded-xl border p-4 transition ${
+                  className={`rounded border p-4 transition ${
                     active
-                      ? 'border-cyan-400 bg-cyan-500/10 shadow-md shadow-cyan-500/15'
-                      : 'border-slate-800 bg-slate-950/60 hover:border-slate-600 hover:bg-slate-900/80'
+                      ? 'border-[#E5A93C] bg-[#2A1D2F]'
+                      : 'border-[#3B2B42] bg-[#130E16] hover:border-[#E5A93C] hover:bg-[#261B2B]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <CheckCircle2
                         className={`h-4 w-4 shrink-0 ${
-                          active ? 'text-cyan-400' : 'text-slate-600'
+                          active ? 'text-[#E5A93C]' : 'text-[#9F8EA8]'
                         }`}
                       />
-                      <span className="text-sm font-semibold text-white">{p.alias}</span>
+                      <span className="font-display text-sm font-semibold text-[#F4EFE6]">
+                        {p.alias}
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -223,35 +232,37 @@ export function ProfilesView({
                         handleDeleteCf(p.id);
                       }}
                       title="移除账号"
-                      className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/15 hover:text-rose-400"
+                      className="rounded border border-transparent hover:border-[#E5A93C] p-1.5 text-[#9F8EA8] hover:bg-[#2A1D2F] hover:text-[#F4EFE6]"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="mt-1.5 pl-6 text-xs text-slate-400">
-                    {p.accountName} · <span className="font-mono">{maskTokenDisplay(p.token)}</span>
+                  <div className="mt-1.5 pl-6 font-mono text-xs text-[#CFC4D6]">
+                    {p.accountName} · <span className="text-[#9F8EA8]">{maskTokenDisplay(p.token)}</span>
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-6">
-                    <Globe className="h-3.5 w-3.5 text-cyan-400" />
+                    <Globe className="h-3.5 w-3.5 text-[#D8ACEE]" />
                     {p.zones.length > 0 ? (
                       p.zones.slice(0, 3).map((z) => (
                         <span
                           key={z.id}
-                          className="rounded-md bg-slate-900 px-2 py-0.5 text-[11px] text-slate-300"
+                          className="rounded-sm border border-[#3B2B42] bg-[#211725] px-2 py-0.5 font-mono text-[11px] text-[#CFC4D6]"
                         >
                           {z.name}
                         </span>
                       ))
                     ) : (
-                      <span className="text-[11px] text-slate-500">
+                      <span className="font-mono text-[11px] text-[#9F8EA8]">
                         默认 .pages.dev / .workers.dev
                       </span>
                     )}
                     {p.zones.length > 3 && (
-                      <span className="text-[11px] text-slate-500">+{p.zones.length - 3}</span>
+                      <span className="font-mono text-[11px] text-[#9F8EA8]">
+                        +{p.zones.length - 3}
+                      </span>
                     )}
                     {p.capabilities && !p.capabilities.workers && (
-                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                      <span className="rounded-sm border border-[#E5A93C]/40 bg-[#211725] px-1.5 py-0.5 font-mono text-[10px] text-[#E5A93C]">
                         缺 Workers 权限
                       </span>
                     )}
@@ -267,10 +278,10 @@ export function ProfilesView({
       {showAddCfForm && (
         <form
           onSubmit={(e) => void handleSaveCf(e)}
-          className="mt-6 space-y-4 rounded-xl border border-slate-800 bg-slate-950/60 p-5"
+          className="mt-6 space-y-4 rounded border border-[#3B2B42] bg-[#130E16] p-5"
         >
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label className="mb-2 block font-mono text-xs font-medium text-[#CFC4D6]">
               粘贴 Cloudflare API Token
             </label>
             <div className="relative">
@@ -279,12 +290,12 @@ export function ProfilesView({
                 value={cfToken}
                 onChange={(e) => setCfToken(e.target.value)}
                 placeholder="粘贴刚才生成的 Token（已通过上方按钮自动预填所需权限）"
-                className="w-full rounded-xl border border-slate-700 bg-slate-900 py-3 pl-4 pr-11 font-mono text-sm text-white placeholder:font-sans placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="w-full rounded border border-[#3B2B42] bg-[#211725] py-2.5 pl-3.5 pr-11 font-mono text-sm text-[#F4EFE6] placeholder:font-sans placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowCfToken((v) => !v)}
-                className="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200"
+                className="absolute inset-y-0 right-3 flex items-center text-[#9F8EA8] hover:text-[#E5A93C]"
               >
                 {showCfToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -293,7 +304,7 @@ export function ProfilesView({
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
-              <label className="mb-1.5 block text-xs font-medium text-slate-400">
+              <label className="mb-1.5 block font-mono text-xs text-[#9F8EA8]">
                 账号备注名称（可选，留空自动使用账户名）
               </label>
               <input
@@ -301,13 +312,13 @@ export function ProfilesView({
                 value={cfAlias}
                 onChange={(e) => setCfAlias(e.target.value)}
                 placeholder="例如：个人主力号"
-                className="w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="w-full rounded border border-[#3B2B42] bg-[#211725] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={savingCf || !cfToken.trim()}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 py-2.5 text-sm font-bold text-slate-950 shadow-md shadow-cyan-500/20 hover:bg-cyan-400 hover:shadow-cyan-400/30 disabled:opacity-40"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-6 py-2.5 font-mono text-xs font-medium text-[#F4EFE6] disabled:opacity-40"
             >
               {savingCf ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -322,10 +333,10 @@ export function ProfilesView({
 
       {cfMsg && (
         <div
-          className={`mt-4 rounded-xl px-4 py-3 text-sm ${
+          className={`mt-4 rounded border px-4 py-3 font-mono text-xs ${
             cfMsg.type === 'ok'
-              ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-              : 'border border-rose-500/30 bg-rose-500/10 text-rose-300'
+              ? 'border-[#894CAA] bg-[#130E16] text-[#E2BDF4]'
+              : 'border-rose-500/50 bg-rose-950/30 text-rose-200'
           }`}
         >
           {cfMsg.text}
@@ -333,52 +344,52 @@ export function ProfilesView({
       )}
 
       {/* 可选：同时连接 GitHub 账号 */}
-      <div className="mt-6 rounded-xl border border-slate-800 bg-slate-950/50">
+      <div className="mt-6 rounded border border-[#3B2B42] bg-[#130E16]">
         <button
           type="button"
           onClick={() => setShowGhPanel((v) => !v)}
-          className="flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left hover:bg-slate-900/70"
+          className="flex w-full items-center justify-between rounded px-4 py-3.5 text-left hover:bg-[#2A1D2F]"
         >
           <div className="flex items-center gap-3">
-            <Github className="h-5 w-5 text-slate-300" />
+            <Github className="h-5 w-5 text-[#CFC4D6]" />
             <div>
-              <div className="text-sm font-medium text-slate-200">
-                可选：绑定 GitHub 账号
+              <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-[#F4EFE6]">
+                <span>可选：绑定 GitHub 账号</span>
                 {githubProfile && (
-                  <span className="ml-2 rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-300">
-                    已绑定 @{githubProfile.username}
+                  <span className="rounded-sm bg-[#894CAA] px-2 py-0.5 font-mono text-[11px] text-[#F4EFE6]">
+                    @{githubProfile.username}
                   </span>
                 )}
               </div>
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-[#9F8EA8]">
                 绑定后可直接搜索你的私有/公有仓库，并支持「自动注入 GitHub Actions」
               </div>
             </div>
           </div>
           {showGhPanel ? (
-            <ChevronDown className="h-4 w-4 text-slate-400" />
+            <ChevronDown className="h-4 w-4 text-[#9F8EA8]" />
           ) : (
-            <ChevronRight className="h-4 w-4 text-slate-400" />
+            <ChevronRight className="h-4 w-4 text-[#9F8EA8]" />
           )}
         </button>
 
         {showGhPanel && (
-          <div className="space-y-4 border-t border-slate-800/80 p-4">
+          <div className="space-y-4 border-t border-[#3B2B42] p-4">
             {githubProfile ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-[#3B2B42] bg-[#211725] p-3.5">
                 <div className="flex items-center gap-3">
                   {githubProfile.avatarUrl && (
                     <img
                       src={githubProfile.avatarUrl}
                       alt={githubProfile.username}
-                      className="h-9 w-9 rounded-full border border-slate-700"
+                      className="h-9 w-9 rounded border border-[#3B2B42] object-cover"
                     />
                   )}
                   <div>
-                    <div className="text-sm font-semibold text-white">
+                    <div className="font-display text-sm font-semibold text-[#F4EFE6]">
                       @{githubProfile.username}
                     </div>
-                    <div className="font-mono text-xs text-slate-400">
+                    <div className="font-mono text-xs text-[#9F8EA8]">
                       {maskTokenDisplay(githubProfile.token)}
                     </div>
                   </div>
@@ -386,23 +397,23 @@ export function ProfilesView({
                 <button
                   type="button"
                   onClick={handleDeleteGh}
-                  className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-1.5 text-xs font-medium text-rose-300 hover:border-rose-400 hover:bg-rose-500/20"
+                  className="rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-3.5 py-1.5 font-mono text-xs text-[#CFC4D6] hover:text-[#E5A93C]"
                 >
                   断开连接
                 </button>
               </div>
             ) : (
               <form onSubmit={(e) => void handleSaveGh(e)} className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9F8EA8]">
                   <span>
-                    需要勾选 <code className="text-cyan-300">repo</code> 和{' '}
-                    <code className="text-cyan-300">workflow</code> 权限
+                    需要勾选 <code className="text-[#D8ACEE]">repo</code> 和{' '}
+                    <code className="text-[#D8ACEE]">workflow</code> 权限
                   </span>
                   <a
                     href={buildGithubPrefilledTokenUrl()}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-cyan-400 hover:underline"
+                    className="inline-flex items-center gap-1 font-mono text-[#E5A93C] hover:underline"
                   >
                     点此快速生成 GitHub Token
                     <ExternalLink className="h-3 w-3" />
@@ -415,12 +426,12 @@ export function ProfilesView({
                       value={ghToken}
                       onChange={(e) => setGhToken(e.target.value)}
                       placeholder="粘贴 GitHub PAT (ghp_...)"
-                      className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2.5 pl-3.5 pr-10 font-mono text-sm text-white placeholder:font-sans placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                      className="w-full rounded border border-[#3B2B42] bg-[#211725] py-2.5 pl-3.5 pr-10 font-mono text-sm text-[#F4EFE6] placeholder:font-sans placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowGhToken((v) => !v)}
-                      className="absolute inset-y-0 right-3 flex items-center text-slate-400"
+                      className="absolute inset-y-0 right-3 flex items-center text-[#9F8EA8] hover:text-[#E5A93C]"
                     >
                       {showGhToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -428,7 +439,7 @@ export function ProfilesView({
                   <button
                     type="submit"
                     disabled={savingGh || !ghToken.trim()}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-white disabled:opacity-40"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-4 py-2.5 font-mono text-xs font-medium text-[#F4EFE6] disabled:opacity-40"
                   >
                     {savingGh ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -443,10 +454,10 @@ export function ProfilesView({
 
             {ghMsg && (
               <div
-                className={`rounded-xl px-3.5 py-2 text-xs ${
+                className={`rounded border px-3.5 py-2 font-mono text-xs ${
                   ghMsg.type === 'ok'
-                    ? 'bg-emerald-500/10 text-emerald-300'
-                    : 'bg-rose-500/10 text-rose-300'
+                    ? 'border-[#894CAA] bg-[#211725] text-[#E2BDF4]'
+                    : 'border-rose-500/50 bg-rose-950/30 text-rose-200'
                 }`}
               >
                 {ghMsg.text}
@@ -457,17 +468,17 @@ export function ProfilesView({
       </div>
 
       {/* 底部下一步按钮 */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800/80 pt-5">
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <ShieldCheck className="h-4 w-4 text-emerald-400" />
-          <span>无状态架构 · 凭证绝不离开你的浏览器持久化存储</span>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#3B2B42] pt-5">
+        <div className="flex items-center gap-2 font-mono text-xs text-[#9F8EA8]">
+          <ShieldCheck className="h-4 w-4 text-[#E5A93C]" />
+          <span>STATELESS // 凭证仅留存于当前浏览器本地</span>
         </div>
 
         {cfProfiles.length > 0 && (
           <button
             type="button"
             onClick={onContinueNext}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 px-6 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-500/20 hover:shadow-cyan-400/35"
+            className="inline-flex items-center gap-2 rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-6 py-2.5 font-mono text-xs font-medium text-[#F4EFE6]"
           >
             下一步：选择 GitHub 仓库
             <ArrowRight className="h-4 w-4" />

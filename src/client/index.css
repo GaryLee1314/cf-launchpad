@@ -1,18 +1,77 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Plus Jakarta Sans Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+@font-face {
+  font-family: "Space Grotesk Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url("@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+@font-face {
+  font-family: "Fira Code Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url("@fontsource-variable/fira-code/files/fira-code-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: "Space Grotesk Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "Fira Code Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 @layer base {
+  :root {
+    --bg-canvas: #18111B;
+    --bg-recessed: #130E16;
+    --bg-surface: #211725;
+    --bg-elevated: #2A1D2F;
+    --border-hairline: #3B2B42;
+    --border-bright: #553F60;
+    --text-ivory: #F4EFE6;
+    --text-parchment: #CFC4D6;
+    --text-muted: #9F8EA8;
+    --accent-iris: #894CAA;
+    --accent-iris-hover: #9658B8;
+    --accent-iris-soft: #D8ACEE;
+    --accent-amber: #E5A93C;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    color-scheme: dark;
+  }
+
   body {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-    background-color: #06080f;
-    color: #f1f5f9;
+    background-color: var(--bg-canvas);
+    color: var(--text-ivory);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: rgba(137, 76, 170, 0.4);
+    color: #F4EFE6;
   }
 
   button,
   a[href],
   select,
   [role="button"] {
-    transition-property: color, background-color, border-color, box-shadow, transform, opacity, filter;
-    transition-duration: 150ms;
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+    transition-duration: 180ms;
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
@@ -27,41 +86,64 @@
     cursor: not-allowed;
   }
 
-  button:not(:disabled):hover,
-  a[href]:hover {
-    filter: brightness(1.08);
-  }
-
   button:not(:disabled):active,
   a[href]:active {
-    transform: translateY(1px) scale(0.985);
+    transform: scale(0.985);
   }
 }
 
-/* 极光环境光晕与工程网格融合背景 */
-.bg-aurora-canvas {
-  background-color: #06080f;
-  background-image:
-    radial-gradient(ellipse 75% 45% at 50% -10%, rgba(34, 211, 238, 0.14), transparent 70%),
-    radial-gradient(ellipse 55% 40% at 85% 15%, rgba(59, 130, 246, 0.10), transparent 70%),
-    radial-gradient(ellipse 50% 35% at 15% 20%, rgba(16, 185, 129, 0.07), transparent 70%),
-    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+/* 精装专著实体卡片 (.monograph-card) — 哑光深茄紫实体表面 + 1px 发丝线 + 猫瞳金悬停高亮 */
+.monograph-card {
+  position: relative;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: inset 0 1px 0 0 rgba(244, 239, 230, 0.04);
 }
 
-/* 自定义柔和滚动条 */
+.monograph-interactive {
+  position: relative;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: inset 0 1px 0 0 rgba(244, 239, 230, 0.04);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.monograph-interactive:hover {
+  border-color: var(--accent-amber);
+  background-color: #261B2B;
+}
+
+.hairline-top {
+  box-shadow: inset 0 1px 0 0 rgba(244, 239, 230, 0.05);
+}
+
+/* 精装极简滚动条 */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #130E16;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
-  border-radius: 9999px;
+  background: #3B2B42;
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.42);
+  background: #894CAA;
+}
+
+@keyframes fadeUpIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUpIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
