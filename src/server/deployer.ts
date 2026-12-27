@@ -122,29 +122,39 @@ function generateGithubWorkflowYaml(params: {
   const installBlock = installCmd
     ? `      - name: 安装项目依赖\n        run: ${installCmd}\n\n`
     : '';
-  const buildBlock = buildCmd
-    ? `      - name: 构建项目产物\n        run: ${buildCmd}\n\n`
-    : '';
 
   const d1MigrateSteps = d1List
     .filter((d) => Boolean(d.schemaFile))
     .map((d) => {
       const safeSchema = assertSafeRelativePath(d.schemaFile!, false);
       return `      - name: 初始化 D1 数据库 (${d.name})
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: d1 execute ${d.name} --remote --file=${safeSchema} --yes\n\n`;
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 d1 execute ${d.name} --remote --file=${safeSchema} --yes\n\n`;
     })
     .join('');
 
   const deployCmd =
     req.target === 'pages'
-      ? `pages deploy ${JSON.stringify(outputDir || '.')} --project-name=${JSON.stringify(projectName)}`
-      : 'deploy';
+      ? `npx --yes wrangler@4 pages deploy ${JSON.stringify(outputDir || '.')} --project-name=${JSON.stringify(projectName)}`
+      : 'npx --yes wrangler@4 deploy';
 
-  const secretsLines = req.envVars
+  const secretKeys = req.envVars
+    .filter((v) => v.isSecret && v.key.trim())
+    .map((v) => assertSafeEnvKey(v.key));
+
+  const secretSyncStep =
+    req.target === 'workers' && secretKeys.length > 0
+      ? `      - name: 同步 Worker 加密 Secrets
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+${secretKeys.map((k) => `          ${k}: \${{ secrets.${k} }}`).join('\n')}
+        run: node -e "const keys=${JSON.stringify(secretKeys)};const o={};for(const k of keys)o[k]=process.env[k]||'';process.stdout.write(JSON.stringify(o));" | npx --yes wrangler@4 secret bulk\n\n`
+      : '';
+
+  const buildEnvLines = req.envVars
     .filter((v) => v.key.trim())
     .map((v) => {
       const safeKey = assertSafeEnvKey(v.key);
@@ -152,9 +162,13 @@ function generateGithubWorkflowYaml(params: {
     })
     .join('\n');
 
-  const envBlock = secretsLines ? `        env:\n${secretsLines}\n` : '';
+  const buildEnvBlock =
+    buildCmd && buildEnvLines ? `        env:\n${buildEnvLines}\n` : '';
+  const buildBlockWithEnv = buildCmd
+    ? `      - name: 构建项目产物\n${buildEnvBlock}        run: ${buildCmd}\n\n`
+    : '';
 
-  return `# 由 Aurora Launchpad 自动生成 — 推送代码即自动部署到 Cloudflare
+  return `# 由 CF Launchpad 自动生成 — 推送代码即自动部署到 Cloudflare
 name: Deploy to Cloudflare
 
 on:
@@ -178,13 +192,13 @@ jobs:
         with:
           node-version: '22'
 
-${installBlock}${buildBlock}${d1MigrateSteps}      - name: 部署至 Cloudflare ${req.target === 'pages' ? 'Pages' : 'Workers'}
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: ${yamlSafeString(deployCmd)}
-${envBlock}`;
+${installBlock}${buildBlockWithEnv}${d1MigrateSteps}      - name: 部署至 Cloudflare ${req.target === 'pages' ? 'Pages' : 'Workers'}
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ${deployCmd}
+
+${secretSyncStep}`;
 }
 
 /** 在单次请求生命周期内执行无状态云端部署并通过回调实时输出日志 */

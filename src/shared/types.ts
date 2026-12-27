@@ -201,4 +201,6 @@ export interface GithubWorkflowRunStatus {
   htmlUrl: string;
   createdAt: string;
   updatedAt: string;
+  failedStep?: string;
+  errorTail?: string;
 }

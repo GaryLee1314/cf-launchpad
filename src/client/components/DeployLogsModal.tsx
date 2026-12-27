@@ -215,7 +215,7 @@ export function DeployLogsModal({
                 {/* GitHub Actions 实时状态条 */}
                 {isActionsMode && (
                   <div
-                    className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                    className={`space-y-2 rounded-xl border px-3.5 py-2.5 text-xs ${
                       actionsFailed
                         ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
                         : actionsSucceeded
@@ -233,7 +233,7 @@ export function DeployLogsModal({
                       )}
                       <span>
                         {actionsFailed
-                          ? 'GitHub Actions 构建部署失败，请点击右侧查看详细日志（常见原因：CF Token 缺少 Workers Scripts / Workers Routes 权限，或构建命令失败）'
+                          ? `GitHub Actions 在「${runStatus?.failedStep || '部署步骤'}」失败，详情如下：`
                           : actionsSucceeded
                             ? 'GitHub Actions 已完成构建并推送到 Cloudflare！'
                             : runStatus
@@ -241,6 +241,11 @@ export function DeployLogsModal({
                               : '正在等待 GitHub Actions 分配 Runner...'}
                       </span>
                     </div>
+                    {actionsFailed && runStatus?.errorTail && (
+                      <pre className="max-h-36 overflow-auto rounded-lg bg-black/50 p-2.5 font-mono text-[11px] leading-relaxed text-rose-200/90">
+                        {runStatus.errorTail}
+                      </pre>
+                    )}
                   </div>
                 )}
 

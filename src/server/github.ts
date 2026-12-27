@@ -437,6 +437,61 @@ export async function fetchLatestGithubWorkflowRun(params: {
 
   const latest = resp.workflow_runs?.[0];
   if (!latest) return null;
+
+  let failedStep: string | undefined;
+  let errorTail: string | undefined;
+
+  if (latest.status === 'completed' && latest.conclusion === 'failure') {
+    try {
+      const jobsResp = await ghFetch<{
+        jobs: Array<{
+          id: number;
+          conclusion: string | null;
+          steps?: Array<{ name: string; conclusion: string | null }>;
+        }>;
+      }>(`/repos/${params.owner}/${params.repo}/actions/runs/${latest.id}/jobs`, params.token);
+
+      const failedJob = jobsResp.jobs?.find((j) => j.conclusion === 'failure') || jobsResp.jobs?.[0];
+      const badStep = failedJob?.steps?.find((s) => s.conclusion === 'failure');
+      if (badStep) failedStep = badStep.name;
+
+      // 若已提供 GitHub Token，尝试拉取失败 Job 的尾部报错日志
+      if (failedJob && params.token) {
+        const logResp = await fetch(
+          `${GITHUB_API}/repos/${params.owner}/${params.repo}/actions/jobs/${failedJob.id}/logs`,
+          { headers: buildHeaders(params.token) }
+        );
+        if (logResp.ok) {
+          const rawLog = await logResp.text();
+          const lines = rawLog
+            .split(/\r?\n/)
+            .map((l) =>
+              l
+                .replace(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z\s+/, '')
+                .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+                .trim()
+            )
+            .filter(Boolean);
+          const errorLines = lines.filter(
+            (l) =>
+              l.includes('[ERROR]') ||
+              l.includes('✘') ||
+              l.includes('Error:') ||
+              l.includes('ERROR:') ||
+              l.includes('Authentication error') ||
+              l.includes('code:')
+          );
+          const chosen = errorLines.length > 0 ? errorLines.slice(-8) : lines.slice(-12);
+          if (chosen.length > 0) {
+            errorTail = chosen.join('\n').slice(0, 1200);
+          }
+        }
+      }
+    } catch {
+      // 忽略日志提取失败
+    }
+  }
+
   return {
     id: latest.id,
     status: latest.status,
@@ -444,5 +499,7 @@ export async function fetchLatestGithubWorkflowRun(params: {
     htmlUrl: latest.html_url,
     createdAt: latest.created_at,
     updatedAt: latest.updated_at,
+    failedStep,
+    errorTail,
   };
 }
