@@ -18,6 +18,7 @@ import { useMemo, useState } from 'react';
 import type { CfProfileLocal, DeployedProjectRecord } from '../../shared/types.ts';
 import { deleteCloudflareProjectApi } from '../lib/api.ts';
 import { removeDeployedProjectLocal } from '../lib/localStore.ts';
+import { localizeFrameworkName, useI18n } from '../i18n/index.tsx';
 
 interface ProjectsViewProps {
   projects: DeployedProjectRecord[];
@@ -27,12 +28,6 @@ interface ProjectsViewProps {
   onBackWizard: () => void;
 }
 
-const MODE_LABELS: Record<DeployedProjectRecord['deployMode'], string> = {
-  github_actions: 'GitHub Actions',
-  cf_git: 'CF 原生 Git',
-  direct_static: '云端静态直传',
-};
-
 export function ProjectsView({
   projects,
   cfProfiles,
@@ -40,7 +35,14 @@ export function ProjectsView({
   onSyncState,
   onBackWizard,
 }: ProjectsViewProps) {
+  const { locale, t } = useI18n();
   const [keyword, setKeyword] = useState('');
+
+  const modeLabels: Record<DeployedProjectRecord['deployMode'], string> = {
+    github_actions: t('projects.modeActions'),
+    cf_git: t('projects.modeCfGit'),
+    direct_static: t('projects.modeDirectStatic'),
+  };
   const [pendingDelete, setPendingDelete] = useState<DeployedProjectRecord | null>(null);
   const [alsoDeleteRemote, setAlsoDeleteRemote] = useState(true);
   const [deleting, setDeleting] = useState(false);
@@ -92,7 +94,7 @@ export function ProjectsView({
         setPendingDelete(null);
         onSyncState();
       } catch (err) {
-        setDeleteError(err instanceof Error ? err.message : '删除线上项目失败');
+        setDeleteError(err instanceof Error ? err.message : t('projects.deleteRemoteFailed'));
       } finally {
         setDeleting(false);
       }
@@ -100,7 +102,7 @@ export function ProjectsView({
     }
 
     removeDeployedProjectLocal(pendingDelete.id);
-    setNoticeMsg(`已从本地台账移除「${pendingDelete.projectName}」（线上服务保留未受影响）`);
+    setNoticeMsg(t('projects.removedLocalNotice', { name: pendingDelete.projectName }));
     setPendingDelete(null);
     onSyncState();
   };
@@ -115,9 +117,9 @@ export function ProjectsView({
             className="inline-flex items-center gap-1.5 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-3.5 py-2 font-mono text-xs text-[#CFC4D6] hover:text-[#F4EFE6]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            返回部署向导
+            {t('projects.backToWizard')}
           </button>
-          <h2 className="font-display text-xl font-bold text-[#F4EFE6]">已部署项目台账</h2>
+          <h2 className="font-display text-xl font-bold text-[#F4EFE6]">{t('projects.title')}</h2>
         </div>
 
         {projects.length > 0 && (
@@ -127,7 +129,7 @@ export function ProjectsView({
               type="text"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              placeholder="搜索项目名或仓库..."
+              placeholder={t('projects.searchPlaceholder')}
               className="w-full rounded border border-[#3B2B42] bg-[#130E16] py-2 pl-9 pr-4 text-xs text-[#F4EFE6] placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
             />
           </div>
@@ -143,16 +145,18 @@ export function ProjectsView({
       {projects.length === 0 ? (
         <div className="monograph-card rounded py-16 text-center">
           <Rocket className="mx-auto mb-3 h-8 w-8 text-[#E5A93C]" />
-          <h3 className="font-display text-base font-semibold text-[#F4EFE6]">暂无部署记录</h3>
+          <h3 className="font-display text-base font-semibold text-[#F4EFE6]">
+            {t('projects.emptyTitle')}
+          </h3>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-[#9F8EA8]">
-            完成任意 GitHub 仓库的首次部署后，这里会自动保存配置快照以便管理或重推配置。
+            {t('projects.emptyDesc')}
           </p>
           <button
             type="button"
             onClick={onBackWizard}
             className="mt-5 inline-flex items-center gap-2 rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-5 py-2.5 font-mono text-xs font-medium text-[#F4EFE6]"
           >
-            立即去部署 →
+            {t('projects.deployFirstBtn')}
           </button>
         </div>
       ) : (
@@ -175,17 +179,18 @@ export function ProjectsView({
                           {p.target === 'pages' ? 'Pages' : 'Workers'}
                         </span>
                         <span className="rounded-sm border border-[#3B2B42] bg-[#130E16] px-2 py-0.5 font-mono text-[11px] text-[#CFC4D6]">
-                          {MODE_LABELS[p.deployMode]}
+                          {modeLabels[p.deployMode]}
                         </span>
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-xs text-[#9F8EA8]">
                         <span>
-                          账号：{p.cfProfileAlias} · {p.framework}
+                          {t('projects.accountPrefix')}
+                          {p.cfProfileAlias} · {localizeFrameworkName(p.framework, locale)}
                         </span>
                         {isAutoDeploy && (
                           <span className="inline-flex items-center gap-1.5 text-[#E5A93C]">
                             <span className="h-1.5 w-1.5 rounded-full bg-[#E5A93C]" />
-                            已开启 push 自动部署
+                            {t('projects.autoDeployEnabled')}
                           </span>
                         )}
                       </div>
@@ -193,7 +198,7 @@ export function ProjectsView({
                     <button
                       type="button"
                       onClick={() => openDeleteModal(p)}
-                      title="删除项目"
+                      title={t('projects.deleteProjectTitle')}
                       className="rounded border border-transparent hover:border-[#E5A93C] p-1.5 text-[#9F8EA8] hover:bg-[#130E16] hover:text-[#F4EFE6]"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -211,7 +216,9 @@ export function ProjectsView({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#3B2B42] pt-3.5">
                   <div className="flex items-center gap-1.5 font-mono text-xs text-[#9F8EA8]">
                     <Clock className="h-3.5 w-3.5" />
-                    <span>{new Date(p.lastDeployedAt).toLocaleString('zh-CN')}</span>
+                    <span>
+                      {new Date(p.lastDeployedAt).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
                     {p.actionsUrl && (
@@ -221,7 +228,7 @@ export function ProjectsView({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-3 py-1.5 font-mono text-xs text-[#CFC4D6] hover:text-[#E5A93C]"
                       >
-                        Actions
+                        {t('projects.actionsBtn')}
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
@@ -232,7 +239,7 @@ export function ProjectsView({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-3 py-1.5 font-mono text-xs text-[#F4EFE6] hover:text-[#E5A93C]"
                       >
-                        访问
+                        {t('projects.visitBtn')}
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
@@ -241,20 +248,20 @@ export function ProjectsView({
                       onClick={() => onRedeploy(p)}
                       title={
                         isAutoDeploy
-                          ? '平时推代码会自动部署；此处用于重推配置或重新同步 Secrets'
-                          : '拉取 GitHub 最新静态代码并重新上传'
+                          ? t('projects.redeploySyncTooltip')
+                          : t('projects.redeployDirectTooltip')
                       }
                       className="inline-flex items-center gap-1.5 rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-3.5 py-1.5 font-mono text-xs font-medium text-[#F4EFE6]"
                     >
                       {isAutoDeploy ? (
                         <>
                           <RefreshCw className="h-3.5 w-3.5" />
-                          重推配置
+                          {t('projects.redeploySyncBtn')}
                         </>
                       ) : (
                         <>
                           <Rocket className="h-3.5 w-3.5" />
-                          一键再部署
+                          {t('projects.redeployDirectBtn')}
                         </>
                       )}
                     </button>
@@ -276,7 +283,9 @@ export function ProjectsView({
                   <AlertTriangle className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="font-display text-base font-bold text-[#F4EFE6]">删除项目确认</h3>
+                  <h3 className="font-display text-base font-bold text-[#F4EFE6]">
+                    {t('projects.deleteModalTitle')}
+                  </h3>
                   <p className="font-mono text-xs text-[#9F8EA8]">
                     {pendingDelete.projectName} ({pendingDelete.target === 'pages' ? 'CF Pages' : 'CF Workers'})
                   </p>
@@ -302,16 +311,16 @@ export function ProjectsView({
                   />
                   <div>
                     <div className="font-semibold text-[#F4EFE6]">
-                      同时彻底删除 Cloudflare 线上项目
+                      {t('projects.deleteRemoteTitle')}
                     </div>
                     <div className="mt-1 leading-relaxed text-[#9F8EA8]">
-                      将销毁账号「{matchedCfForDelete.alias}」下的线上服务、路由与自定义域名绑定（已创建的 KV / D1 / R2 存储会保留）。
+                      {t('projects.deleteRemoteDesc', { alias: matchedCfForDelete.alias })}
                     </div>
                   </div>
                 </label>
               ) : (
                 <div className="rounded border border-[#3B2B42] bg-[#130E16] p-3 text-xs text-[#9F8EA8]">
-                  未在当前浏览器匹配到该项目的 Cloudflare 账号凭证，仅支持移除本地台账记录。
+                  {t('projects.deleteNoCredsHint')}
                 </div>
               )}
 
@@ -329,7 +338,7 @@ export function ProjectsView({
                 onClick={() => setPendingDelete(null)}
                 className="rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-4 py-2 font-mono text-xs text-[#CFC4D6]"
               >
-                取消
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -342,7 +351,9 @@ export function ProjectsView({
                 } disabled:opacity-50`}
               >
                 {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {alsoDeleteRemote && matchedCfForDelete ? '确认彻底删除线上项目' : '仅移除本地记录'}
+                {alsoDeleteRemote && matchedCfForDelete
+                  ? t('projects.confirmDeleteRemoteBtn')
+                  : t('projects.removeLocalOnlyBtn')}
               </button>
             </div>
           </div>

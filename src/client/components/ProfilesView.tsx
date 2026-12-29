@@ -26,6 +26,7 @@ import {
   verifyCfTokenApi,
   verifyGithubTokenApi,
 } from '../lib/api.ts';
+import { useI18n } from '../i18n/index.tsx';
 import {
   maskTokenDisplay,
   removeCfProfileLocal,
@@ -51,6 +52,7 @@ export function ProfilesView({
   onSyncState,
   onContinueNext,
 }: ProfilesViewProps) {
+  const { t } = useI18n();
   const [cfAlias, setCfAlias] = useState('');
   const [cfToken, setCfToken] = useState('');
   const [showCfToken, setShowCfToken] = useState(false);
@@ -106,12 +108,15 @@ export function ProfilesView({
       setShowAddCfForm(false);
       setCfMsg({
         type: 'ok',
-        text: `已连接 ${res.accounts.length} 个 Cloudflare 账户（识别到 ${res.zones.length} 个托管域名）`,
+        text: t('profiles.connectedMsg', {
+          accounts: res.accounts.length,
+          zones: res.zones.length,
+        }),
       });
       onSyncState();
       if (firstSavedId) onSelectCfProfile(firstSavedId);
     } catch (err) {
-      setCfMsg({ type: 'err', text: err instanceof Error ? err.message : '校验失败' });
+      setCfMsg({ type: 'err', text: err instanceof Error ? err.message : t('profiles.verifyFailed') });
     } finally {
       setSavingCf(false);
     }
@@ -137,10 +142,16 @@ export function ProfilesView({
         updatedAt: new Date().toISOString(),
       });
       setGhToken('');
-      setGhMsg({ type: 'ok', text: `已连接 GitHub @${res.user.username}` });
+      setGhMsg({
+        type: 'ok',
+        text: t('profiles.ghConnectedMsg', { username: res.user.username }),
+      });
       onSyncState();
     } catch (err) {
-      setGhMsg({ type: 'err', text: err instanceof Error ? err.message : 'GitHub 校验失败' });
+      setGhMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : t('profiles.ghVerifyFailed'),
+      });
     } finally {
       setSavingGh(false);
     }
@@ -160,10 +171,10 @@ export function ProfilesView({
           </div>
           <div>
             <span className="font-mono text-[11px] uppercase tracking-wider text-[#E5A93C]">
-              STEP 01 // CLOUDFLARE AUTH
+              {t('profiles.stepTag')}
             </span>
             <h2 className="font-display text-xl font-bold text-[#F4EFE6]">
-              连接你的 Cloudflare 账号
+              {t('profiles.title')}
             </h2>
           </div>
         </div>
@@ -174,7 +185,7 @@ export function ProfilesView({
           rel="noreferrer"
           className="inline-flex shrink-0 items-center gap-2 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-4 py-2 font-mono text-xs font-medium text-[#E5A93C]"
         >
-          去 Cloudflare 一键生成 Token
+          {t('profiles.createTokenBtn')}
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
       </div>
@@ -184,7 +195,7 @@ export function ProfilesView({
         <div className="mt-6 space-y-3">
           <div className="flex items-center justify-between">
             <span className="font-mono text-xs uppercase tracking-wider text-[#9F8EA8]">
-              选择目标账号
+              {t('profiles.selectAccount')}
             </span>
             <button
               type="button"
@@ -192,7 +203,7 @@ export function ProfilesView({
               className="inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-2.5 py-1 font-mono text-xs text-[#D8ACEE] hover:text-[#E5A93C]"
             >
               <Plus className="h-3.5 w-3.5" />
-              {showAddCfForm ? '收起添加表单' : '添加其他账号'}
+              {showAddCfForm ? t('profiles.hideAddForm') : t('profiles.addOtherAccount')}
             </button>
           </div>
 
@@ -231,7 +242,7 @@ export function ProfilesView({
                         e.stopPropagation();
                         handleDeleteCf(p.id);
                       }}
-                      title="移除账号"
+                      title={t('profiles.removeAccountTitle')}
                       className="rounded border border-transparent hover:border-[#E5A93C] p-1.5 text-[#9F8EA8] hover:bg-[#2A1D2F] hover:text-[#F4EFE6]"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -253,7 +264,7 @@ export function ProfilesView({
                       ))
                     ) : (
                       <span className="font-mono text-[11px] text-[#9F8EA8]">
-                        默认 .pages.dev / .workers.dev
+                        {t('profiles.defaultDomainHint')}
                       </span>
                     )}
                     {p.zones.length > 3 && (
@@ -263,7 +274,7 @@ export function ProfilesView({
                     )}
                     {p.capabilities && !p.capabilities.workers && (
                       <span className="rounded-sm border border-[#E5A93C]/40 bg-[#211725] px-1.5 py-0.5 font-mono text-[10px] text-[#E5A93C]">
-                        缺 Workers 权限
+                        {t('profiles.missingWorkersScope')}
                       </span>
                     )}
                   </div>
@@ -282,14 +293,14 @@ export function ProfilesView({
         >
           <div>
             <label className="mb-2 block font-mono text-xs font-medium text-[#CFC4D6]">
-              粘贴 Cloudflare API Token
+              {t('profiles.tokenLabel')}
             </label>
             <div className="relative">
               <input
                 type={showCfToken ? 'text' : 'password'}
                 value={cfToken}
                 onChange={(e) => setCfToken(e.target.value)}
-                placeholder="粘贴刚才生成的 Token（已通过上方按钮自动预填所需权限）"
+                placeholder={t('profiles.tokenPlaceholder')}
                 className="w-full rounded border border-[#3B2B42] bg-[#211725] py-2.5 pl-3.5 pr-11 font-mono text-sm text-[#F4EFE6] placeholder:font-sans placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
               />
               <button
@@ -305,13 +316,13 @@ export function ProfilesView({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
               <label className="mb-1.5 block font-mono text-xs text-[#9F8EA8]">
-                账号备注名称（可选，留空自动使用账户名）
+                {t('profiles.aliasLabel')}
               </label>
               <input
                 type="text"
                 value={cfAlias}
                 onChange={(e) => setCfAlias(e.target.value)}
-                placeholder="例如：个人主力号"
+                placeholder={t('profiles.aliasPlaceholder')}
                 className="w-full rounded border border-[#3B2B42] bg-[#211725] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
               />
             </div>
@@ -325,7 +336,7 @@ export function ProfilesView({
               ) : (
                 <CheckCircle2 className="h-4 w-4" />
               )}
-              验证并连接
+              {t('profiles.verifyAndConnect')}
             </button>
           </div>
         </form>
@@ -354,7 +365,7 @@ export function ProfilesView({
             <Github className="h-5 w-5 text-[#CFC4D6]" />
             <div>
               <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-[#F4EFE6]">
-                <span>可选：绑定 GitHub 账号</span>
+                <span>{t('profiles.ghOptionalTitle')}</span>
                 {githubProfile && (
                   <span className="rounded-sm bg-[#894CAA] px-2 py-0.5 font-mono text-[11px] text-[#F4EFE6]">
                     @{githubProfile.username}
@@ -362,7 +373,7 @@ export function ProfilesView({
                 )}
               </div>
               <div className="text-xs text-[#9F8EA8]">
-                绑定后可直接搜索你的私有/公有仓库，并支持「自动注入 GitHub Actions」
+                {t('profiles.ghOptionalDesc')}
               </div>
             </div>
           </div>
@@ -399,15 +410,18 @@ export function ProfilesView({
                   onClick={handleDeleteGh}
                   className="rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-3.5 py-1.5 font-mono text-xs text-[#CFC4D6] hover:text-[#E5A93C]"
                 >
-                  断开连接
+                  {t('profiles.disconnect')}
                 </button>
               </div>
             ) : (
               <form onSubmit={(e) => void handleSaveGh(e)} className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9F8EA8]">
                   <span>
-                    需要勾选 <code className="text-[#D8ACEE]">repo</code> 和{' '}
-                    <code className="text-[#D8ACEE]">workflow</code> 权限
+                    {t('profiles.ghScopesPrefix')}{' '}
+                    <code className="text-[#D8ACEE]">repo</code>{' '}
+                    {t('profiles.ghScopesAnd')}{' '}
+                    <code className="text-[#D8ACEE]">workflow</code>{' '}
+                    {t('profiles.ghScopesSuffix')}
                   </span>
                   <a
                     href={buildGithubPrefilledTokenUrl()}
@@ -415,7 +429,7 @@ export function ProfilesView({
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 font-mono text-[#E5A93C] hover:underline"
                   >
-                    点此快速生成 GitHub Token
+                    {t('profiles.ghGenerateToken')}
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
@@ -425,7 +439,7 @@ export function ProfilesView({
                       type={showGhToken ? 'text' : 'password'}
                       value={ghToken}
                       onChange={(e) => setGhToken(e.target.value)}
-                      placeholder="粘贴 GitHub PAT (ghp_...)"
+                      placeholder={t('profiles.ghTokenPlaceholder')}
                       className="w-full rounded border border-[#3B2B42] bg-[#211725] py-2.5 pl-3.5 pr-10 font-mono text-sm text-[#F4EFE6] placeholder:font-sans placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
                     />
                     <button
@@ -446,7 +460,7 @@ export function ProfilesView({
                     ) : (
                       <KeyRound className="h-4 w-4" />
                     )}
-                    绑定
+                    {t('profiles.bindBtn')}
                   </button>
                 </div>
               </form>
@@ -471,7 +485,7 @@ export function ProfilesView({
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#3B2B42] pt-5">
         <div className="flex items-center gap-2 font-mono text-xs text-[#9F8EA8]">
           <ShieldCheck className="h-4 w-4 text-[#E5A93C]" />
-          <span>STATELESS // 凭证仅留存于当前浏览器本地</span>
+          <span>{t('profiles.statelessNote')}</span>
         </div>
 
         {cfProfiles.length > 0 && (
@@ -480,7 +494,7 @@ export function ProfilesView({
             onClick={onContinueNext}
             className="inline-flex items-center gap-2 rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-6 py-2.5 font-mono text-xs font-medium text-[#F4EFE6]"
           >
-            下一步：选择 GitHub 仓库
+            {t('profiles.nextStepBtn')}
             <ArrowRight className="h-4 w-4" />
           </button>
         )}

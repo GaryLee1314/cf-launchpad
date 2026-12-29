@@ -43,6 +43,15 @@ export function buildGithubPrefilledTokenUrl(): string {
   return `https://github.com/settings/tokens/new?${params.toString()}`;
 }
 
+/** 判断当前界面是否为英文模式（默认中文） */
+function isEnglishLocale(): boolean {
+  try {
+    return localStorage.getItem('cf_launchpad_lang_v1') === 'en';
+  } catch {
+    return false;
+  }
+}
+
 /** 通用 JSON POST 请求封装 */
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const resp = await fetch(url, {
@@ -56,7 +65,10 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
     | null;
 
   if (!resp.ok || !data || !data.ok) {
-    const errMsg = (data && 'error' in data && data.error) || `请求失败 (HTTP ${resp.status})`;
+    const fallback = isEnglishLocale()
+      ? `Request failed (HTTP ${resp.status})`
+      : `请求失败 (HTTP ${resp.status})`;
+    const errMsg = (data && 'error' in data && data.error) || fallback;
     throw new Error(errMsg);
   }
   return data;
@@ -139,7 +151,9 @@ export async function streamCloudDeployApi(
 
   if (!resp.ok) {
     const text = await resp.text();
-    let msg = `部署请求失败 (HTTP ${resp.status})`;
+    let msg = isEnglishLocale()
+      ? `Deployment request failed (HTTP ${resp.status})`
+      : `部署请求失败 (HTTP ${resp.status})`;
     try {
       const parsed = JSON.parse(text) as { error?: string };
       if (parsed.error) msg = parsed.error;
@@ -151,7 +165,11 @@ export async function streamCloudDeployApi(
 
   const reader = resp.body?.getReader();
   if (!reader) {
-    throw new Error('浏览器不支持流式读取部署响应');
+    throw new Error(
+      isEnglishLocale()
+        ? 'Browser does not support streaming deployment responses'
+        : '浏览器不支持流式读取部署响应'
+    );
   }
 
   const decoder = new TextDecoder();
@@ -184,6 +202,10 @@ export async function streamCloudDeployApi(
   }
 
   if (!receivedDone) {
-    throw new Error('部署流连接在完成前意外关闭，请检查目标平台后台状态');
+    throw new Error(
+      isEnglishLocale()
+        ? 'Deployment stream closed unexpectedly before completion; check target dashboard'
+        : '部署流连接在完成前意外关闭，请检查目标平台后台状态'
+    );
   }
 }

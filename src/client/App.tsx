@@ -18,6 +18,7 @@ import {
   Github,
   Globe,
   KeyRound,
+  Languages,
   Layers,
   Loader2,
   Lock,
@@ -45,6 +46,11 @@ import type {
 import { DeployLogsModal } from './components/DeployLogsModal.tsx';
 import { ProfilesView } from './components/ProfilesView.tsx';
 import { ProjectsView } from './components/ProjectsView.tsx';
+import {
+  localizeDetectNote,
+  localizeFrameworkName,
+  useI18n,
+} from './i18n/index.tsx';
 import {
   buildGithubPrefilledTokenUrl,
   detectGithubProjectApi,
@@ -99,33 +105,8 @@ function parsePastedDotEnv(raw: string): EnvVarEntry[] {
   return results;
 }
 
-const MODE_OPTIONS: Array<{
-  id: GithubDeployMode;
-  title: string;
-  badge: string;
-  desc: string;
-}> = [
-  {
-    id: 'cf_git',
-    title: '绑定 Cloudflare 原生 Git',
-    badge: '零仓库侵入',
-    desc: '仅关联 GitHub 与 Pages 自动构建；同步建好 KV / D1（含建表）/ R2 与环境变量，不往仓库写文件',
-  },
-  {
-    id: 'github_actions',
-    title: '自动注入 GitHub Actions',
-    badge: '全能推荐',
-    desc: '适合 Workers / Cron 或复杂项目：自动回填 wrangler.jsonc、生成工作流并加密写入 Secrets',
-  },
-  {
-    id: 'direct_static',
-    title: '纯静态 / 产物在线直传',
-    badge: '极速上线',
-    desc: '无需构建命令，直接从 GitHub 拉取静态文件与绑定配置，几秒内直接上线',
-  },
-];
-
 export function App() {
+  const { locale, toggleLocale, t } = useI18n();
   const [cfProfiles, setCfProfiles] = useState<CfProfileLocal[]>(() => loadCfProfiles());
   const [githubProfile, setGithubProfile] = useState<GithubProfileLocal | null>(() =>
     loadGithubProfile()
@@ -303,10 +284,41 @@ export function App() {
     );
   };
 
+  const modeOptions = useMemo<
+    Array<{
+      id: GithubDeployMode;
+      title: string;
+      badge: string;
+      desc: string;
+    }>
+  >(
+    () => [
+      {
+        id: 'cf_git',
+        title: t('step3.modeCfGitTitle'),
+        badge: t('step3.modeCfGitBadge'),
+        desc: t('step3.modeCfGitDesc'),
+      },
+      {
+        id: 'github_actions',
+        title: t('step3.modeActionsTitle'),
+        badge: t('step3.modeActionsBadge'),
+        desc: t('step3.modeActionsDesc'),
+      },
+      {
+        id: 'direct_static',
+        title: t('step3.modeDirectTitle'),
+        badge: t('step3.modeDirectBadge'),
+        desc: t('step3.modeDirectDesc'),
+      },
+    ],
+    [t]
+  );
+
   const handleDetectAndNext = async (overrideRepo?: string, overrideBranch?: string) => {
     const repoStr = (overrideRepo ?? githubRepoInput).trim();
     if (!repoStr) {
-      setDetectError('请输入 GitHub 仓库地址或 owner/repo');
+      setDetectError(t('step2.repoRequiredErr'));
       return;
     }
     setDetecting(true);
@@ -325,7 +337,7 @@ export function App() {
       applyManifest(res.manifest);
       setStep(3);
     } catch (err) {
-      setDetectError(err instanceof Error ? err.message : '仓库识别失败');
+      setDetectError(err instanceof Error ? err.message : t('step2.detectFailedErr'));
     } finally {
       setDetecting(false);
       setDetectingRepoName('');
@@ -350,7 +362,7 @@ export function App() {
       setShowInlineGhBind(false);
       syncLocalState();
     } catch (err) {
-      setInlineGhError(err instanceof Error ? err.message : 'GitHub Token 校验失败');
+      setInlineGhError(err instanceof Error ? err.message : t('step2.ghVerifyFailed'));
     } finally {
       setBindingInlineGh(false);
     }
@@ -418,7 +430,7 @@ export function App() {
         syncLocalState();
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '部署请求异常中断';
+      const msg = err instanceof Error ? err.message : t('step3.deployStreamError');
       setDeployLogs((prev) => [
         ...prev,
         {
@@ -513,7 +525,7 @@ export function App() {
           >
             <img
               src="/profile.png"
-              alt="CF Launchpad 黑猫徽标"
+              alt={t('common.brandLogoAlt')}
               width="32"
               height="32"
               className="h-8 w-8 rounded object-cover border border-[#3B2B42] group-hover:border-[#E5A93C] transition-colors"
@@ -533,7 +545,7 @@ export function App() {
               rel="noreferrer"
               className="hidden sm:inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-2.5 py-1 font-mono text-xs text-[#CFC4D6] hover:text-[#E5A93C]"
             >
-              <span>主站</span>
+              <span>{t('nav.homeSite')}</span>
               <ExternalLink className="h-3 w-3" />
             </a>
 
@@ -545,7 +557,7 @@ export function App() {
                   setStep(1);
                 }}
                 className="hidden sm:inline-flex items-center gap-1.5 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-3 py-1 font-mono text-xs text-[#CFC4D6] hover:text-[#F4EFE6]"
-                title="切换或管理 Cloudflare / GitHub 账号"
+                title={t('nav.switchCfAccountTitle')}
               >
                 <Cloud className="h-3.5 w-3.5 text-[#E5A93C]" />
                 <span>{currentCfProfile.alias}</span>
@@ -562,12 +574,29 @@ export function App() {
               }`}
             >
               <Layers className="h-3.5 w-3.5 text-[#E5A93C]" />
-              <span>台账</span>
+              <span>{t('nav.projects')}</span>
               {projects.length > 0 && (
                 <span className="rounded-sm bg-[#130E16] border border-[#3B2B42] px-1.5 py-0.5 text-[10px] text-[#E5A93C]">
                   {projects.length}
                 </span>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleLocale}
+              title={t('nav.langSwitchTitle')}
+              aria-label={t('nav.langSwitchTitle')}
+              className="inline-flex items-center gap-1.5 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-2.5 py-1 font-mono text-xs text-[#CFC4D6] hover:text-[#E5A93C]"
+            >
+              <Languages className="h-3.5 w-3.5 text-[#E5A93C]" />
+              <span className={locale === 'zh' ? 'font-semibold text-[#F4EFE6]' : 'text-[#9F8EA8]'}>
+                中
+              </span>
+              <span className="text-[#553F60]">/</span>
+              <span className={locale === 'en' ? 'font-semibold text-[#F4EFE6]' : 'text-[#9F8EA8]'}>
+                EN
+              </span>
             </button>
           </div>
         </div>
@@ -591,24 +620,24 @@ export function App() {
                 {
                   code: '01',
                   num: 1 as const,
-                  title: '连接 Cloudflare',
-                  sub: currentCfProfile ? currentCfProfile.alias : '先授权账号',
+                  title: t('steps.step1Title'),
+                  sub: currentCfProfile ? currentCfProfile.alias : t('steps.step1Sub'),
                   done: cfProfiles.length > 0 && step > 1,
                   enabled: true,
                 },
                 {
                   code: '02',
                   num: 2 as const,
-                  title: '选择 GitHub 仓库',
-                  sub: manifest ? manifest.githubRepo : '选库并自动识别',
+                  title: t('steps.step2Title'),
+                  sub: manifest ? manifest.githubRepo : t('steps.step2Sub'),
                   done: Boolean(manifest) && step > 2,
                   enabled: cfProfiles.length > 0,
                 },
                 {
                   code: '03',
                   num: 3 as const,
-                  title: '确认并部署上线',
-                  sub: manifest ? previewTargetUrl.replace('https://', '') : '绑定资源与域名',
+                  title: t('steps.step3Title'),
+                  sub: manifest ? previewTargetUrl.replace('https://', '') : t('steps.step3Sub'),
                   done: false,
                   enabled: cfProfiles.length > 0 && Boolean(manifest),
                 },
@@ -668,10 +697,10 @@ export function App() {
                 <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-[#3B2B42]">
                   <div>
                     <span className="font-mono text-[11px] uppercase tracking-wider text-[#E5A93C]">
-                      STEP 02 // REPOSITORY
+                      {t('step2.stepTag')}
                     </span>
                     <h2 className="font-display text-xl font-bold text-[#F4EFE6]">
-                      选择要部署的 GitHub 仓库
+                      {t('step2.title')}
                     </h2>
                   </div>
                   {githubProfile ? (
@@ -686,7 +715,7 @@ export function App() {
                       className="inline-flex items-center gap-1.5 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-3.5 py-2 font-mono text-xs text-[#CFC4D6] hover:text-[#E5A93C]"
                     >
                       <KeyRound className="h-3.5 w-3.5 text-[#E5A93C]" />
-                      绑定 GitHub 列出我的仓库
+                      {t('step2.bindGithubBtn')}
                     </button>
                   )}
                 </div>
@@ -698,14 +727,14 @@ export function App() {
                     className="space-y-3 rounded border border-[#894CAA] bg-[#130E16] p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#CFC4D6]">
-                      <span>绑定后即可直接列出并部署你的私有/公有仓库</span>
+                      <span>{t('step2.inlineBindHint')}</span>
                       <a
                         href={buildGithubPrefilledTokenUrl()}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-mono text-[#E5A93C] hover:underline"
                       >
-                        一键生成 GitHub Token (repo + workflow)
+                        {t('step2.generateGhToken')}
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
@@ -715,7 +744,7 @@ export function App() {
                           type={showInlineGhToken ? 'text' : 'password'}
                           value={inlineGhToken}
                           onChange={(e) => setInlineGhToken(e.target.value)}
-                          placeholder="粘贴 GitHub PAT (ghp_...)"
+                          placeholder={t('step2.ghPatPlaceholder')}
                           className="w-full rounded border border-[#3B2B42] bg-[#211725] py-2.5 pl-3.5 pr-10 font-mono text-sm text-[#F4EFE6] placeholder:font-sans placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
                         />
                         <button
@@ -735,7 +764,7 @@ export function App() {
                         disabled={bindingInlineGh || !inlineGhToken.trim()}
                         className="rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-5 py-2.5 font-mono text-xs font-medium text-[#F4EFE6] disabled:opacity-40"
                       >
-                        {bindingInlineGh ? '校验中...' : '确认绑定'}
+                        {bindingInlineGh ? t('step2.verifying') : t('step2.confirmBind')}
                       </button>
                     </div>
                     {inlineGhError && <div className="font-mono text-xs text-rose-300">{inlineGhError}</div>}
@@ -748,14 +777,14 @@ export function App() {
                     type="text"
                     value={githubRepoInput}
                     onChange={(e) => setGithubRepoInput(e.target.value)}
-                    placeholder="输入 GitHub 地址或 owner/repo，如 GaryLee1314/cf-launchpad"
+                    placeholder={t('step2.repoInputPlaceholder')}
                     className="sm:col-span-7 rounded border border-[#3B2B42] bg-[#130E16] px-4 py-3 font-mono text-sm text-[#F4EFE6] placeholder:font-sans placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
                   />
                   <input
                     type="text"
                     value={githubBranch}
                     onChange={(e) => setGithubBranch(e.target.value)}
-                    placeholder="分支（留空默认）"
+                    placeholder={t('step2.branchPlaceholder')}
                     className="sm:col-span-2 rounded border border-[#3B2B42] bg-[#130E16] px-3.5 py-3 font-mono text-sm text-[#F4EFE6] placeholder:font-sans placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
                   />
                   <button
@@ -769,7 +798,7 @@ export function App() {
                     ) : (
                       <Search className="h-4 w-4" />
                     )}
-                    识别并继续
+                    {t('step2.detectAndContinue')}
                   </button>
                 </div>
 
@@ -782,7 +811,7 @@ export function App() {
                 {/* 最近识别仓库快捷胶囊 */}
                 {recentRepos.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-mono text-[#9F8EA8]">RECENT //</span>
+                    <span className="font-mono text-[#9F8EA8]">{t('step2.recentLabel')}</span>
                     {recentRepos.map((repoName) => (
                       <button
                         key={repoName}
@@ -801,7 +830,7 @@ export function App() {
                   <div className="space-y-3 border-t border-[#3B2B42] pt-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="font-mono text-xs uppercase tracking-wider text-[#9F8EA8]">
-                        点击你的仓库直接导入（共 {githubRepos.length} 个）
+                        {t('step2.repoListTitle', { count: githubRepos.length })}
                       </span>
                       <div className="relative w-full max-w-xs">
                         <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#9F8EA8]" />
@@ -809,7 +838,7 @@ export function App() {
                           type="text"
                           value={repoSearchKeyword}
                           onChange={(e) => setRepoSearchKeyword(e.target.value)}
-                          placeholder="搜索仓库名..."
+                          placeholder={t('step2.searchRepoPlaceholder')}
                           className="w-full rounded border border-[#3B2B42] bg-[#130E16] py-1.5 pl-8 pr-3 text-xs text-[#F4EFE6] placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
                         />
                       </div>
@@ -818,11 +847,11 @@ export function App() {
                     {loadingRepos ? (
                       <div className="flex items-center justify-center py-10 font-mono text-xs text-[#9F8EA8]">
                         <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#E5A93C]" />
-                        正在加载你的 GitHub 仓库列表...
+                        {t('step2.loadingRepos')}
                       </div>
                     ) : filteredGithubRepos.length === 0 ? (
                       <div className="rounded border border-dashed border-[#3B2B42] py-8 text-center font-mono text-xs text-[#9F8EA8]">
-                        没有找到匹配的仓库
+                        {t('step2.noMatchingRepos')}
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -877,7 +906,7 @@ export function App() {
                     className="inline-flex items-center gap-1.5 font-mono text-xs text-[#9F8EA8] hover:text-[#E5A93C]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    返回管理账号
+                    {t('step2.backToAccounts')}
                   </button>
                   {manifest && (
                     <button
@@ -885,7 +914,7 @@ export function App() {
                       onClick={() => setStep(3)}
                       className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-[#E5A93C] hover:underline"
                     >
-                      回到刚才识别的配置
+                      {t('step2.backToDetectedConfig')}
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   )}
@@ -907,11 +936,11 @@ export function App() {
                         {githubBranch}
                       </span>
                       <span className="rounded-sm bg-[#894CAA] px-2 py-0.5 font-mono text-xs font-medium text-[#F4EFE6]">
-                        {framework}
+                        {localizeFrameworkName(framework, locale)}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[#9F8EA8]">
-                      <span>目标账号：</span>
+                      <span>{t('step3.targetAccountLabel')}</span>
                       {cfProfiles.length > 1 ? (
                         <select
                           value={selectedCfProfileId}
@@ -927,7 +956,7 @@ export function App() {
                       ) : (
                         <strong className="text-[#F4EFE6]">{currentCfProfile?.alias}</strong>
                       )}
-                      <span>· 预计入口：</span>
+                      <span>{t('step3.previewUrlLabel')}</span>
                       <span className="text-[#E5A93C]">{previewTargetUrl}</span>
                     </div>
                   </div>
@@ -936,14 +965,14 @@ export function App() {
                     onClick={() => setStep(2)}
                     className="rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-3 py-1.5 font-mono text-xs text-[#CFC4D6] hover:text-[#F4EFE6]"
                   >
-                    更换仓库
+                    {t('step3.changeRepo')}
                   </button>
                 </div>
 
                 {manifest.notes.length > 0 && (
                   <div className="space-y-1 rounded border border-[#3B2B42] bg-[#130E16] px-4 py-3 text-xs text-[#D8ACEE]">
                     {manifest.notes.map((n, i) => (
-                      <div key={i}>• {n}</div>
+                      <div key={i}>• {localizeDetectNote(n, locale)}</div>
                     ))}
                   </div>
                 )}
@@ -951,10 +980,10 @@ export function App() {
                 {/* 部署方式 3 选 1 */}
                 <div>
                   <label className="mb-2.5 block font-display text-sm font-semibold text-[#F4EFE6]">
-                    选择连接与部署方式
+                    {t('step3.deployModeLabel')}
                   </label>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                    {MODE_OPTIONS.map((mode) => (
+                    {modeOptions.map((mode) => (
                       <button
                         key={mode.id}
                         type="button"
@@ -992,15 +1021,13 @@ export function App() {
 
                 {deployMode === 'github_actions' && !githubProfile && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#E5A93C]/50 bg-[#130E16] px-4 py-3 text-xs text-[#F1D08A]">
-                    <span>
-                      「自动注入 GitHub Actions」需要绑定 GitHub Token 才能向仓库写入工作流和 Secrets。
-                    </span>
+                    <span>{t('step3.actionsNeedGhTip')}</span>
                     <button
                       type="button"
                       onClick={() => setStep(1)}
                       className="rounded bg-[#E5A93C] px-3 py-1 font-mono font-bold text-[#18111B] hover:bg-[#F1D08A]"
                     >
-                      去第 1 步绑定
+                      {t('step3.goToStep1Bind')}
                     </button>
                   </div>
                 )}
@@ -1009,7 +1036,7 @@ export function App() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
                     <label className="mb-1.5 block font-mono text-xs text-[#CFC4D6]">
-                      部署目标平台
+                      {t('step3.targetPlatformLabel')}
                     </label>
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -1031,7 +1058,7 @@ export function App() {
                             setDeployMode('github_actions');
                           }
                         }}
-                        title="选择 CF Workers 将自动切换为 GitHub Actions 部署模式"
+                        title={t('step3.workersTooltip')}
                         className={`rounded border py-2.5 font-mono text-xs font-semibold ${
                           target === 'workers'
                             ? 'border-[#E5A93C] bg-[#894CAA] text-[#F4EFE6]'
@@ -1043,21 +1070,21 @@ export function App() {
                     </div>
                     {deployMode !== 'github_actions' && (
                       <p className="mt-1.5 font-mono text-[11px] text-[#9F8EA8]">
-                        当前方式仅支持 CF Pages（点 CF Workers 自动切换为 Actions）
+                        {t('step3.pagesOnlyHint')}
                       </p>
                     )}
                     {target === 'workers' &&
                       currentCfProfile?.capabilities &&
                       !currentCfProfile.capabilities.workers && (
                         <p className="mt-1.5 font-mono text-[11px] text-[#E5A93C]">
-                          ⚠️ 当前 Token 缺 Workers 权限，建议回第 1 步重新生成
+                          {t('step3.missingWorkersHint')}
                         </p>
                       )}
                   </div>
 
                   <div>
                     <label className="mb-1.5 block font-mono text-xs text-[#CFC4D6]">
-                      项目名称（决定默认域名）
+                      {t('step3.projectNameLabel')}
                     </label>
                     <input
                       type="text"
@@ -1069,7 +1096,7 @@ export function App() {
 
                   <div>
                     <label className="mb-1.5 block font-mono text-xs text-[#CFC4D6]">
-                      切换部署分支
+                      {t('step3.deployBranchLabel')}
                     </label>
                     <select
                       value={githubBranch}
@@ -1092,7 +1119,7 @@ export function App() {
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-sm font-medium text-[#F4EFE6]">
                       <Globe className="h-4 w-4 text-[#E5A93C]" />
-                      <span>自定义域名（可选，留空直接用默认域名）</span>
+                      <span>{t('step3.customDomainLabel')}</span>
                     </div>
                     {currentCfProfile && currentCfProfile.zones.length > 0 && (
                       <button
@@ -1100,7 +1127,7 @@ export function App() {
                         onClick={() => setUseManualDomain((v) => !v)}
                         className="font-mono text-xs text-[#D8ACEE] hover:text-[#E5A93C] hover:underline"
                       >
-                        {useManualDomain ? '切换为根域名下拉拼接' : '手动输入完整域名'}
+                        {useManualDomain ? t('step3.useZoneDropdown') : t('step3.useManualDomain')}
                       </button>
                     )}
                   </div>
@@ -1111,7 +1138,7 @@ export function App() {
                         type="text"
                         value={domainPrefix}
                         onChange={(e) => setDomainPrefix(e.target.value)}
-                        placeholder="子域前缀（如 app，填 @ 表示根域）"
+                        placeholder={t('step3.domainPrefixPlaceholder')}
                         className="w-64 rounded border border-[#3B2B42] bg-[#211725] px-3.5 py-2.5 font-mono text-sm text-[#F4EFE6] placeholder:font-sans placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
                       />
                       <span className="text-[#9F8EA8]">.</span>
@@ -1132,7 +1159,7 @@ export function App() {
                       type="text"
                       value={customFullDomain}
                       onChange={(e) => setCustomFullDomain(e.target.value)}
-                      placeholder="输入完整域名，如 app.example.com（留空则使用默认域名）"
+                      placeholder={t('step3.manualDomainPlaceholder')}
                       className="w-full max-w-md rounded border border-[#3B2B42] bg-[#211725] px-3.5 py-2.5 font-mono text-sm text-[#F4EFE6] placeholder:font-sans placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
                     />
                   )}
@@ -1152,10 +1179,13 @@ export function App() {
                         <ChevronRight className="h-4 w-4 text-[#9F8EA8]" />
                       )}
                       <Settings2 className="h-4 w-4 text-[#E5A93C]" />
-                      <span>构建参数、KV / D1 / R2 后端绑定与环境变量</span>
+                      <span>{t('step3.advancedToggleTitle')}</span>
                     </div>
                     <span className="font-mono text-xs text-[#9F8EA8]">
-                      资源 {totalResourcesCount} · 变量 {selectedEnvCount}
+                      {t('step3.advancedSummary', {
+                        resources: totalResourcesCount,
+                        envCount: selectedEnvCount,
+                      })}
                     </span>
                   </button>
 
@@ -1164,31 +1194,35 @@ export function App() {
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <div>
                           <label className="mb-1.5 block font-mono text-xs text-[#9F8EA8]">
-                            构建命令
+                            {t('step3.buildCommandLabel')}
                           </label>
                           <input
                             type="text"
                             value={buildCommand}
                             onChange={(e) => setBuildCommand(e.target.value)}
-                            placeholder="例如 npm run build"
+                            placeholder={t('step3.buildCommandPlaceholder')}
                             className="w-full rounded border border-[#3B2B42] bg-[#211725] px-3 py-2 font-mono text-xs text-[#F4EFE6] focus:border-[#E5A93C] focus:outline-none"
                           />
                         </div>
                         <div>
                           <label className="mb-1.5 block font-mono text-xs text-[#9F8EA8]">
-                            {target === 'pages' ? '输出目录' : '静态资源目录'}
+                            {target === 'pages'
+                              ? t('step3.outputDirLabel')
+                              : t('step3.staticAssetsDirLabel')}
                           </label>
                           <input
                             type="text"
                             value={outputDir}
                             onChange={(e) => setOutputDir(e.target.value)}
-                            placeholder="例如 dist 或 ."
+                            placeholder={t('step3.outputDirPlaceholder')}
                             className="w-full rounded border border-[#3B2B42] bg-[#211725] px-3 py-2 font-mono text-xs text-[#F4EFE6] focus:border-[#E5A93C] focus:outline-none"
                           />
                         </div>
                         <div>
                           <label className="mb-1.5 block font-mono text-xs text-[#9F8EA8]">
-                            {target === 'workers' ? 'Worker 入口' : '安装命令'}
+                            {target === 'workers'
+                              ? t('step3.workerEntryLabel')
+                              : t('step3.installCommandLabel')}
                           </label>
                           {target === 'workers' ? (
                             <input
@@ -1213,7 +1247,7 @@ export function App() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="flex items-center gap-2 font-semibold text-[#F4EFE6]">
                             <Database className="h-4 w-4 text-[#E5A93C]" />
-                            Cloudflare 后端资源绑定（自动创建并注入）
+                            {t('step3.backendBindingsTitle')}
                           </span>
                           <div className="flex flex-wrap gap-2">
                             <button
@@ -1230,7 +1264,7 @@ export function App() {
                               }
                               className="inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-2.5 py-1 font-mono text-[#CFC4D6]"
                             >
-                              <Plus className="h-3 w-3" /> 添加 KV
+                              <Plus className="h-3 w-3" /> {t('step3.addKv')}
                             </button>
                             <button
                               type="button"
@@ -1246,7 +1280,7 @@ export function App() {
                               }
                               className="inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-2.5 py-1 font-mono text-[#CFC4D6]"
                             >
-                              <Plus className="h-3 w-3" /> 添加 D1
+                              <Plus className="h-3 w-3" /> {t('step3.addD1')}
                             </button>
                             <button
                               type="button"
@@ -1262,7 +1296,7 @@ export function App() {
                               }
                               className="inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-2.5 py-1 font-mono text-[#CFC4D6]"
                             >
-                              <Plus className="h-3 w-3" /> 添加 R2
+                              <Plus className="h-3 w-3" /> {t('step3.addR2')}
                             </button>
                           </div>
                         </div>
@@ -1282,7 +1316,7 @@ export function App() {
                                   )
                                 )
                               }
-                              placeholder="变量名 (KV)"
+                              placeholder={t('step3.kvBindingPlaceholder')}
                               className="w-32 rounded border border-[#3B2B42] bg-[#211725] px-2.5 py-1.5 font-mono text-[#F4EFE6]"
                             />
                             <input
@@ -1295,7 +1329,7 @@ export function App() {
                                   )
                                 )
                               }
-                              placeholder="命名空间名称"
+                              placeholder={t('step3.kvTitlePlaceholder')}
                               className="flex-1 rounded border border-[#3B2B42] bg-[#211725] px-2.5 py-1.5 font-mono text-[#F4EFE6]"
                             />
                             <button
@@ -1325,7 +1359,7 @@ export function App() {
                                   )
                                 )
                               }
-                              placeholder="变量名 (DB)"
+                              placeholder={t('step3.d1BindingPlaceholder')}
                               className="w-32 rounded border border-[#3B2B42] bg-[#211725] px-2.5 py-1.5 font-mono text-[#F4EFE6]"
                             />
                             <input
@@ -1338,12 +1372,12 @@ export function App() {
                                   )
                                 )
                               }
-                              placeholder="数据库名称"
+                              placeholder={t('step3.d1NamePlaceholder')}
                               className="flex-1 rounded border border-[#3B2B42] bg-[#211725] px-2.5 py-1.5 font-mono text-[#F4EFE6]"
                             />
                             {d1.schemaFile && (
                               <span className="font-mono text-[11px] text-[#E5A93C]">
-                                自动建表 {d1.schemaFile}
+                                {t('step3.d1AutoMigrate', { file: d1.schemaFile })}
                               </span>
                             )}
                             <button
@@ -1373,7 +1407,7 @@ export function App() {
                                   )
                                 )
                               }
-                              placeholder="变量名 (BUCKET)"
+                              placeholder={t('step3.r2BindingPlaceholder')}
                               className="w-32 rounded border border-[#3B2B42] bg-[#211725] px-2.5 py-1.5 font-mono text-[#F4EFE6]"
                             />
                             <input
@@ -1386,7 +1420,7 @@ export function App() {
                                   )
                                 )
                               }
-                              placeholder="存储桶名称"
+                              placeholder={t('step3.r2NamePlaceholder')}
                               className="flex-1 rounded border border-[#3B2B42] bg-[#211725] px-2.5 py-1.5 font-mono text-[#F4EFE6]"
                             />
                             <button
@@ -1406,7 +1440,7 @@ export function App() {
                       <div className="space-y-3 border-t border-[#3B2B42] pt-4 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-[#F4EFE6]">
-                            环境变量与 Secrets（已选 {selectedEnvCount} 项）
+                            {t('step3.envVarsTitle', { count: selectedEnvCount })}
                           </span>
                           <div className="flex gap-2">
                             <button
@@ -1425,14 +1459,14 @@ export function App() {
                               }
                               className="inline-flex items-center gap-1 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-2.5 py-1 font-mono text-[#CFC4D6]"
                             >
-                              <Plus className="h-3 w-3" /> 新增
+                              <Plus className="h-3 w-3" /> {t('step3.addEnvBtn')}
                             </button>
                             <button
                               type="button"
                               onClick={() => setShowPasteEnv((v) => !v)}
                               className="inline-flex items-center gap-1 rounded border border-[#894CAA] hover:border-[#E5A93C] bg-[#211725] px-2.5 py-1 font-mono text-[#D8ACEE]"
                             >
-                              <ClipboardPaste className="h-3 w-3" /> 批量粘贴 .env
+                              <ClipboardPaste className="h-3 w-3" /> {t('step3.pasteEnvBtn')}
                             </button>
                           </div>
                         </div>
@@ -1443,7 +1477,7 @@ export function App() {
                               rows={4}
                               value={pasteEnvText}
                               onChange={(e) => setPasteEnvText(e.target.value)}
-                              placeholder={'直接粘贴整段 .env 内容，例如：\nAPI_KEY=sk-xxxx\nADMIN_PASSWORD=123456'}
+                              placeholder={t('step3.pasteEnvPlaceholder')}
                               className="w-full rounded border border-[#3B2B42] bg-[#130E16] p-2.5 font-mono text-xs text-[#F4EFE6] placeholder:font-sans placeholder:text-[#9F8EA8] focus:border-[#E5A93C] focus:outline-none"
                             />
                             <div className="flex justify-end gap-2">
@@ -1452,14 +1486,14 @@ export function App() {
                                 onClick={() => setShowPasteEnv(false)}
                                 className="rounded border border-[#3B2B42] px-3 py-1 font-mono text-[#CFC4D6]"
                               >
-                                取消
+                                {t('common.cancel')}
                               </button>
                               <button
                                 type="button"
                                 onClick={handleApplyPastedEnv}
                                 className="rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-3 py-1 font-mono font-medium text-[#F4EFE6]"
                               >
-                                解析导入
+                                {t('step3.parseAndImportBtn')}
                               </button>
                             </div>
                           </div>
@@ -1487,7 +1521,7 @@ export function App() {
                                   prev.map((v, i) => (i === idx ? { ...v, key: e.target.value } : v))
                                 )
                               }
-                              placeholder="KEY"
+                              placeholder={t('step3.keyPlaceholder')}
                               className="w-44 rounded border border-[#3B2B42] bg-[#211725] px-2.5 py-1.5 font-mono text-[#F4EFE6]"
                             />
                             <input
@@ -1500,7 +1534,7 @@ export function App() {
                                   )
                                 )
                               }
-                              placeholder="VALUE"
+                              placeholder={t('step3.valuePlaceholder')}
                               className="min-w-[180px] flex-1 rounded border border-[#3B2B42] bg-[#211725] px-2.5 py-1.5 font-mono text-[#F4EFE6]"
                             />
                             <label className="inline-flex items-center gap-1 text-[#9F8EA8]">
@@ -1516,7 +1550,7 @@ export function App() {
                                 }
                                 className="accent-[#E5A93C]"
                               />
-                              Secret
+                              {t('step3.secretLabel')}
                             </label>
                             <button
                               type="button"
@@ -1540,7 +1574,7 @@ export function App() {
                             onChange={(e) => setNodejsCompat(e.target.checked)}
                             className="accent-[#E5A93C]"
                           />
-                          开启 nodejs_compat 兼容标志
+                          {t('step3.nodejsCompatLabel')}
                         </label>
                         <label className="flex items-center gap-2 text-[#CFC4D6]">
                           <input
@@ -1549,7 +1583,7 @@ export function App() {
                             onChange={(e) => setWaitForSsl(e.target.checked)}
                             className="accent-[#E5A93C]"
                           />
-                          绑定自定义域名后等待 SSL 激活
+                          {t('step3.waitForSslLabel')}
                         </label>
                         <label className="flex items-center gap-2 text-[#CFC4D6]">
                           <input
@@ -1558,10 +1592,10 @@ export function App() {
                             onChange={(e) => setEnableStaticRoutes(e.target.checked)}
                             className="accent-[#E5A93C]"
                           />
-                          生成 _routes.json（静态直出）
+                          {t('step3.enableStaticRoutesLabel')}
                         </label>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[#9F8EA8]">compatibility_date：</span>
+                          <span className="font-mono text-[#9F8EA8]">{t('step3.compatDateLabel')}</span>
                           <input
                             type="text"
                             value={compatibilityDate}
@@ -1582,7 +1616,7 @@ export function App() {
                     className="inline-flex items-center gap-1.5 rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#130E16] hover:bg-[#2A1D2F] px-4 py-2.5 font-mono text-xs text-[#CFC4D6]"
                   >
                     <ArrowLeft className="h-4 w-4" />
-                    上一步
+                    {t('step3.prevStepBtn')}
                   </button>
                   <button
                     type="button"
@@ -1595,7 +1629,7 @@ export function App() {
                     ) : (
                       <Rocket className="h-4 w-4" />
                     )}
-                    立即部署上线 →
+                    {t('step3.deployNowBtn')}
                   </button>
                 </div>
               </section>
@@ -1639,7 +1673,7 @@ export function App() {
       {/* 实时日志流弹窗 */}
       <DeployLogsModal
         open={logsModalOpen}
-        projectName={logsModalProjectName || projectName || '项目'}
+        projectName={logsModalProjectName || projectName || t('common.projectFallback')}
         githubRepo={logsModalRepo}
         githubToken={githubProfile?.token}
         logs={deployLogs}

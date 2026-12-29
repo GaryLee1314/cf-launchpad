@@ -14,6 +14,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { DeployLogEvent, GithubWorkflowRunStatus } from '../../shared/types.ts';
 import { checkPublicUrlReadyApi, fetchLatestWorkflowRunApi } from '../lib/api.ts';
+import { useI18n } from '../i18n/index.tsx';
 
 interface DeployLogsModalProps {
   open: boolean;
@@ -32,6 +33,7 @@ export function DeployLogsModal({
   logs,
   onClose,
 }: DeployLogsModalProps) {
+  const { t } = useI18n();
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const [runStatus, setRunStatus] = useState<GithubWorkflowRunStatus | null>(null);
   const [urlReady, setUrlReady] = useState(false);
@@ -152,14 +154,14 @@ export function DeployLogsModal({
             <div>
               <h3 className="font-display text-base font-bold text-[#F4EFE6]">
                 {!isDone
-                  ? `正在云端编排「${projectName}」...`
+                  ? t('logs.titleRunning', { name: projectName })
                   : !isSuccess
-                    ? `「${projectName}」配置下发失败`
+                    ? t('logs.titleConfigFailed', { name: projectName })
                     : actionsFailed
-                      ? `「${projectName}」GitHub Actions 构建失败`
+                      ? t('logs.titleActionsFailed', { name: projectName })
                       : urlReady
-                        ? `「${projectName}」已成功上线`
-                        : `「${projectName}」正在构建与激活域名...`}
+                        ? t('logs.titleLive', { name: projectName })
+                        : t('logs.titleBuilding', { name: projectName })}
               </h3>
               <p className="font-mono text-xs text-[#9F8EA8]">
                 {lastLog?.stage ? `STAGE // ${lastLog.stage}` : 'STREAM // LIVE LOG'}
@@ -229,12 +231,14 @@ export function DeployLogsModal({
                       )}
                       <span>
                         {actionsFailed
-                          ? `GitHub Actions 在「${runStatus?.failedStep || '部署步骤'}」失败，详情如下：`
+                          ? t('logs.actionsFailedStepPrefix', {
+                              step: runStatus?.failedStep || t('logs.actionsDefaultStep'),
+                            })
                           : actionsSucceeded
-                            ? 'GitHub Actions 已完成构建并推送到 Cloudflare！'
+                            ? t('logs.actionsSucceeded')
                             : runStatus
-                              ? `GitHub Actions 正在执行中（状态：${runStatus.status}）...`
-                              : '正在等待 GitHub Actions 分配 Runner...'}
+                              ? t('logs.actionsRunningStatus', { status: runStatus.status })
+                              : t('logs.actionsWaitingRunner')}
                       </span>
                     </div>
                     {actionsFailed && runStatus?.errorTail && (
@@ -249,10 +253,10 @@ export function DeployLogsModal({
                   <div className="space-y-1">
                     <div className="text-xs font-medium text-[#CFC4D6]">
                       {actionsFailed
-                        ? '当前构建未成功，站点暂不可访问'
+                        ? t('logs.urlBuildFailed')
                         : urlReady
-                          ? '域名与 HTTPS 证书已检测生效，可正常访问'
-                          : '正在等待构建与域名/SSL 解析生效（约需 30~60 秒）...'}
+                          ? t('logs.urlReady')
+                          : t('logs.urlWaiting')}
                     </div>
                     {primaryUrl && (
                       <div className="font-mono text-xs text-[#E5A93C]">{primaryUrl}</div>
@@ -271,7 +275,7 @@ export function DeployLogsModal({
                             : 'border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] text-[#CFC4D6] hover:text-[#E5A93C]'
                         }`}
                       >
-                        查看 Actions 日志
+                        {t('logs.viewActionsLogs')}
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     )}
@@ -284,7 +288,7 @@ export function DeployLogsModal({
                           rel="noreferrer"
                           className="inline-flex items-center gap-1.5 rounded bg-[#894CAA] hover:bg-[#9658B8] border border-[#894CAA] hover:border-[#E5A93C] px-4 py-2 font-mono text-xs font-medium text-[#F4EFE6]"
                         >
-                          打开访问
+                          {t('logs.openSite')}
                           <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                       ) : (
@@ -294,7 +298,7 @@ export function DeployLogsModal({
                           ) : (
                             <Clock className="h-3.5 w-3.5" />
                           )}
-                          等待域名生效中...
+                          {t('logs.waitingDomain')}
                         </span>
                       )
                     )}
@@ -304,7 +308,7 @@ export function DeployLogsModal({
                       onClick={onClose}
                       className="rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-4 py-2 font-mono text-xs text-[#CFC4D6]"
                     >
-                      关闭
+                      {t('common.close')}
                     </button>
                   </div>
                 </div>
@@ -312,14 +316,14 @@ export function DeployLogsModal({
             ) : (
               <div className="flex items-center justify-between gap-3">
                 <div className="font-mono text-xs text-rose-300">
-                  {result?.error || '部署失败，请查看上方日志'}
+                  {result?.error || t('logs.deployFailedFallback')}
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
                   className="rounded border border-[#3B2B42] hover:border-[#E5A93C] bg-[#211725] hover:bg-[#2A1D2F] px-4 py-2 font-mono text-xs text-[#CFC4D6]"
                 >
-                  关闭
+                  {t('common.close')}
                 </button>
               </div>
             )}
