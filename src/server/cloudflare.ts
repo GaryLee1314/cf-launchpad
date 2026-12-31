@@ -4,7 +4,11 @@
  */
 import { blake3 } from '@noble/hashes/blake3.js';
 import type { CfAccountInfo, CfTokenCapabilities, CfZoneInfo } from '../shared/types.ts';
-import { assertValidCfTokenFormat, encodeBase64Bytes } from './security.ts';
+import {
+  assertValidCfTokenFormat,
+  assertValidUploadJwtFormat,
+  encodeBase64Bytes,
+} from './security.ts';
 
 const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
 
@@ -29,9 +33,12 @@ interface CfEnvelope<T> {
 async function cfRequest<T>(
   token: string,
   apiPath: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  isUploadJwt = false
 ): Promise<T> {
-  const cleanToken = assertValidCfTokenFormat(token);
+  const cleanToken = isUploadJwt
+    ? assertValidUploadJwtFormat(token)
+    : assertValidCfTokenFormat(token);
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${cleanToken}`);
   if (init.body && typeof init.body === 'string' && !headers.has('Content-Type')) {
@@ -109,8 +116,16 @@ export async function verifyCloudflareToken(token: string): Promise<{
     canWorkers = false;
   }
 
+  const enrichedAccounts: CfAccountInfo[] = await Promise.all(
+    accounts.map(async (a) => ({
+      id: a.id,
+      name: a.name,
+      workersSubdomain: await getWorkersSubdomain(clean, a.id),
+    }))
+  );
+
   return {
-    accounts: accounts.map((a) => ({ id: a.id, name: a.name })),
+    accounts: enrichedAccounts,
     zones,
     capabilities: {
       pages: canPages,
@@ -120,11 +135,29 @@ export async function verifyCloudflareToken(token: string): Promise<{
   };
 }
 
-/** 若 Pages 项目尚不存在则预创建空项目并写入绑定，便于 GitHub Actions 首次部署前绑定域名 */
+/** 获取账户的 workers.dev 子域前缀 */
+export async function getWorkersSubdomain(
+  token: string,
+  accountId: string
+): Promise<string | undefined> {
+  try {
+    const res = await cfRequest<{ subdomain?: string }>(
+      token,
+      `/accounts/${encodeURIComponent(accountId)}/workers/subdomain`
+    );
+    const sub = res?.subdomain?.trim();
+    return sub || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 若 Pages 项目尚不存在则预创建空项目并写入绑定，便于 GitHub Actions 部署与域名绑定 */
 export async function ensurePagesProjectPrecreated(params: {
   token: string;
   accountId: string;
   projectName: string;
+  branch?: string;
   compatibilityDate: string;
   nodejsCompat: boolean;
   envVars: Array<{ key: string; value: string; isSecret: boolean }>;
@@ -144,6 +177,7 @@ export async function ensurePagesProjectPrecreated(params: {
     token: params.token,
     accountId: params.accountId,
     projectName: params.projectName,
+    productionBranch: params.branch,
     deploymentConfig,
   });
 }
@@ -342,6 +376,7 @@ async function ensurePagesProject(params: {
   token: string;
   accountId: string;
   projectName: string;
+  productionBranch?: string;
   deploymentConfig: ReturnType<typeof buildPagesDeploymentConfig>;
   githubSource?: { owner: string; repo: string; branch: string; buildCommand: string; outputDir: string };
 }): Promise<{ subdomain: string; created: boolean }> {
@@ -361,7 +396,9 @@ async function ensurePagesProject(params: {
     }
   }
 
+  const resolvedBranch = params.productionBranch || params.githubSource?.branch || 'main';
   const bodyPayload: Record<string, unknown> = {
+    production_branch: resolvedBranch,
     deployment_configs: {
       production: params.deploymentConfig,
       preview: params.deploymentConfig,
@@ -394,7 +431,6 @@ async function ensurePagesProject(params: {
         method: 'POST',
         body: JSON.stringify({
           name: params.projectName,
-          production_branch: params.githubSource?.branch || 'main',
           ...bodyPayload,
         }),
       }
@@ -419,6 +455,7 @@ export async function deployPagesMemoryFilesDirect(params: {
   token: string;
   accountId: string;
   projectName: string;
+  branch?: string;
   files: Array<{ relPath: string; bytes: Uint8Array }>;
   compatibilityDate: string;
   nodejsCompat: boolean;
@@ -442,6 +479,7 @@ export async function deployPagesMemoryFilesDirect(params: {
     token: params.token,
     accountId: params.accountId,
     projectName: params.projectName,
+    productionBranch: params.branch,
     deploymentConfig,
   });
   params.onLog(
@@ -504,7 +542,8 @@ export async function deployPagesMemoryFilesDirect(params: {
   let batchBytes = 0;
 
   for (const item of uniqueAssets) {
-    if (batch.length >= 40 || (batch.length > 0 && batchBytes + item.sizeBytes > 6 * 1024 * 1024)) {
+    // 预留 Base64 膨胀（约 1.34 倍）与 JSON 包装体积，单批原始字节限制在 3.5MB
+    if (batch.length >= 40 || (batch.length > 0 && batchBytes + item.sizeBytes > 3.5 * 1024 * 1024)) {
       batches.push(batch);
       batch = [];
       batchBytes = 0;
@@ -515,25 +554,35 @@ export async function deployPagesMemoryFilesDirect(params: {
   if (batch.length > 0) batches.push(batch);
 
   for (let i = 0; i < batches.length; i++) {
-    await cfRequest<unknown>(uploadJwt, '/pages/assets/upload', {
-      method: 'POST',
-      body: JSON.stringify(
-        batches[i].map((b) => ({
-          key: b.hashHex,
-          value: b.base64Value,
-          metadata: { contentType: b.contentType },
-          base64: true,
-        }))
-      ),
-    });
+    await cfRequest<unknown>(
+      uploadJwt,
+      '/pages/assets/upload',
+      {
+        method: 'POST',
+        body: JSON.stringify(
+          batches[i].map((b) => ({
+            key: b.hashHex,
+            value: b.base64Value,
+            metadata: { contentType: b.contentType },
+            base64: true,
+          }))
+        ),
+      },
+      true
+    );
     params.onLog(`云端资产直传进度：${i + 1}/${batches.length} 批完成`);
   }
 
   if (uniqueAssets.length > 0) {
-    await cfRequest<unknown>(uploadJwt, '/pages/assets/upsert-hashes', {
-      method: 'POST',
-      body: JSON.stringify({ hashes: uniqueAssets.map((a) => a.hashHex) }),
-    });
+    await cfRequest<unknown>(
+      uploadJwt,
+      '/pages/assets/upsert-hashes',
+      {
+        method: 'POST',
+        body: JSON.stringify({ hashes: uniqueAssets.map((a) => a.hashHex) }),
+      },
+      true
+    );
   }
 
   const formData = new FormData();
@@ -675,6 +724,16 @@ export async function bindPagesCustomDomain(params: {
         params.onLog(`已更新 DNS CNAME：${domain} → ${params.pagesDevDomain}`);
       }
     } else {
+      const conflictingRecords = (existingRecords || []).filter(
+        (r) => r.type === 'A' || r.type === 'AAAA'
+      );
+      if (conflictingRecords.length > 0) {
+        const types = Array.from(new Set(conflictingRecords.map((r) => r.type))).join('/');
+        throw new CloudflareApiError(
+          `域名 ${domain} 已存在 ${types} 解析记录，无法直接创建 CNAME；请先在 Cloudflare DNS 中移除旧记录后再重试`,
+          409
+        );
+      }
       await cfRequest<unknown>(
         params.token,
         `/zones/${encodeURIComponent(zoneId)}/dns_records`,

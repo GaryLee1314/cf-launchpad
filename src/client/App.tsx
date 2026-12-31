@@ -235,8 +235,10 @@ export function App() {
   const previewTargetUrl = useMemo(() => {
     if (resolvedCustomDomain) return `https://${resolvedCustomDomain}`;
     const name = projectName.trim() || 'your-project';
-    return target === 'pages' ? `https://${name}.pages.dev` : `https://${name}.workers.dev`;
-  }, [resolvedCustomDomain, projectName, target]);
+    if (target === 'pages') return `https://${name}.pages.dev`;
+    const sub = currentCfProfile?.workersSubdomain;
+    return sub ? `https://${name}.${sub}.workers.dev` : `https://${name}.workers.dev`;
+  }, [resolvedCustomDomain, projectName, target, currentCfProfile?.workersSubdomain]);
 
   const filteredGithubRepos = useMemo(() => {
     const q = repoSearchKeyword.trim().toLowerCase();
@@ -276,6 +278,8 @@ export function App() {
     setKvBindings(m.kvBindings);
     setD1Bindings(m.d1Bindings);
     setR2Bindings(m.r2Bindings);
+    setDomainPrefix('');
+    setCustomFullDomain('');
     setShowExtraConfig(
       m.envVars.length > 0 ||
         m.kvBindings.length > 0 ||
@@ -1103,13 +1107,13 @@ export function App() {
                       onChange={(e) => setGithubBranch(e.target.value)}
                       className="w-full rounded border border-[#3B2B42] bg-[#130E16] px-3.5 py-2.5 font-mono text-sm text-[#F4EFE6] focus:border-[#E5A93C] focus:outline-none"
                     >
-                      {(githubBranches.length > 0 ? githubBranches : [githubBranch || 'main']).map(
-                        (b) => (
-                          <option key={b} value={b}>
-                            {b}
-                          </option>
-                        )
-                      )}
+                      {Array.from(
+                        new Set([githubBranch || 'main', ...githubBranches].filter(Boolean))
+                      ).map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>

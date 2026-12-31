@@ -6,6 +6,7 @@
 export interface CfAccountInfo {
   id: string;
   name: string;
+  workersSubdomain?: string;
 }
 
 /** Cloudflare 托管域名 Zone 信息 */
@@ -31,6 +32,7 @@ export interface CfProfileLocal {
   accountName: string;
   zones: CfZoneInfo[];
   defaultZone: string;
+  workersSubdomain?: string;
   capabilities?: CfTokenCapabilities;
   createdAt: string;
 }

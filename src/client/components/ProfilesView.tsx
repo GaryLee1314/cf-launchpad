@@ -96,6 +96,7 @@ export function ProfilesView({
           accountName: acc.name,
           zones: res.zones,
           defaultZone,
+          workersSubdomain: acc.workersSubdomain,
           capabilities: res.capabilities,
           createdAt: new Date().toISOString(),
         };

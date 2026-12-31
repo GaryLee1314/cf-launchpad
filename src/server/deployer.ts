@@ -15,6 +15,7 @@ import {
   ensurePagesProjectPrecreated,
   ensureR2Bucket,
   executeD1SqlViaApi,
+  getWorkersSubdomain,
 } from './cloudflare.ts';
 import {
   fetchGithubStaticDirectoryFiles,
@@ -137,7 +138,7 @@ function generateGithubWorkflowYaml(params: {
 
   const deployCmd =
     req.target === 'pages'
-      ? `npx --yes wrangler@4 pages deploy ${JSON.stringify(outputDir || '.')} --project-name=${JSON.stringify(projectName)}`
+      ? `npx --yes wrangler@4 pages deploy ${JSON.stringify(outputDir || '.')} --project-name=${JSON.stringify(projectName)} --branch=${JSON.stringify(branch)}`
       : 'npx --yes wrangler@4 deploy';
 
   const secretKeys = req.envVars
@@ -390,12 +391,13 @@ export async function executeCloudDeployStream(
         // 忽略即时查询延迟
       }
 
-      if (req.customDomain?.trim() && req.target === 'pages') {
+      if (req.target === 'pages') {
         pagesDevUrl = `https://${projectName}.pages.dev`;
         await ensurePagesProjectPrecreated({
           token: cfToken,
           accountId: cfAccountId,
           projectName,
+          branch,
           compatibilityDate: req.compatibilityDate,
           nodejsCompat: req.nodejsCompat,
           envVars: req.envVars,
@@ -403,27 +405,31 @@ export async function executeCloudDeployStream(
           d1Map,
           r2Map,
         });
-        const domainRes = await bindPagesCustomDomain({
-          token: cfToken,
-          accountId: cfAccountId,
-          projectName,
-          pagesDevDomain: `${projectName}.pages.dev`,
-          customDomain: req.customDomain,
-          zoneId: req.zoneId,
-          waitForSsl: false,
-          onLog: async (m) => {
-            await emit('info', m);
-          },
-        });
-        customDomainUrl = domainRes.domainUrl;
-        primaryUrl = customDomainUrl;
-      } else if (req.customDomain?.trim() && req.target === 'workers') {
+        if (req.customDomain?.trim()) {
+          const domainRes = await bindPagesCustomDomain({
+            token: cfToken,
+            accountId: cfAccountId,
+            projectName,
+            pagesDevDomain: `${projectName}.pages.dev`,
+            customDomain: req.customDomain,
+            zoneId: req.zoneId,
+            waitForSsl: false,
+            onLog: async (m) => {
+              await emit('info', m);
+            },
+          });
+          customDomainUrl = domainRes.domainUrl;
+          primaryUrl = customDomainUrl;
+        } else {
+          primaryUrl = pagesDevUrl;
+        }
+      } else if (req.customDomain?.trim()) {
         primaryUrl = `https://${req.customDomain.trim().toLowerCase()}`;
       } else {
-        primaryUrl =
-          req.target === 'pages'
-            ? `https://${projectName}.pages.dev`
-            : `https://${projectName}.workers.dev`;
+        const workersSubdomain = await getWorkersSubdomain(cfToken, cfAccountId);
+        primaryUrl = workersSubdomain
+          ? `https://${projectName}.${workersSubdomain}.workers.dev`
+          : `https://${projectName}.workers.dev`;
       }
     }
     // 3. 模式二：绑定 Cloudflare Pages 原生 Git 构建
@@ -528,6 +534,7 @@ export async function executeCloudDeployStream(
         token: cfToken,
         accountId: cfAccountId,
         projectName,
+        branch,
         files,
         compatibilityDate: req.compatibilityDate,
         nodejsCompat: req.nodejsCompat,

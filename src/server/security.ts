@@ -112,13 +112,27 @@ export function yamlSafeString(value: string): string {
   return JSON.stringify(value.replace(/[\r\n\0]/g, ' '));
 }
 
-/** 校验 Cloudflare API Token 基本格式（防止注入 HTTP 头） */
-export function assertValidCfTokenFormat(token: string): string {
-  const clean = token.trim();
-  if (!clean || clean.length < 20 || clean.length > 256 || /[\r\n\s]/.test(clean)) {
-    throw new ValidationError('Cloudflare API Token 格式不正确');
+/** 校验 Bearer 凭证基本格式（防止注入 HTTP 头） */
+function assertSafeBearerCredential(
+  raw: string,
+  maxLength: number,
+  errorMsg: string
+): string {
+  const clean = raw.trim();
+  if (!clean || clean.length < 20 || clean.length > maxLength || /[\r\n\s]/.test(clean)) {
+    throw new ValidationError(errorMsg);
   }
   return clean;
+}
+
+/** 校验 Cloudflare API Token 基本格式（防止注入 HTTP 头） */
+export function assertValidCfTokenFormat(token: string): string {
+  return assertSafeBearerCredential(token, 256, 'Cloudflare API Token 格式不正确');
+}
+
+/** 校验 Cloudflare Pages 上传临时 JWT 格式（JWT 长度通常超过 256 字符） */
+export function assertValidUploadJwtFormat(jwt: string): string {
+  return assertSafeBearerCredential(jwt, 4096, 'Cloudflare Pages 上传凭证 JWT 格式不正确');
 }
 
 /** 校验探活 URL 必须为公网标准 HTTPS 域名（防 SSRF 访问内网） */
